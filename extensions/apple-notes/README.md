@@ -17,6 +17,6 @@ The button greys out when Notes is not on this Mac.
 - **Notes** (`automation`), through two fixed AppleScripts: one reads your folder names, one
   makes the note. What you wrote is handed to the script as data, escaped so any `<` or `&`
   you copied shows up as written. It never edits or deletes an existing note. The first
-  time, macOS asks whether @@ may use Notes.
+  time, macOS asks whether AtAt may use Notes.
 - **Your agent** (`agent`), once per window, to suggest a title. Turn **Suggest a title** off
   and it is never asked.

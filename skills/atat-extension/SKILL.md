@@ -16,9 +16,14 @@ bundled JavaScript file that imports exactly one module, `@atat/api`. Everything
 beyond computing arrives in the `HostContext` it is handed, and the powerful parts of that
 context are gated by **entitlements** the user confirms once, at install.
 
-Run `pnpm install` once before the steps below. Work through them in order.
+Before writing files or running repository commands, establish the extension workspace:
 
-## Step 1 — Turn the request into extension points
+1. Verify this skill's current directory is inside a Git checkout using `git rev-parse --show-toplevel`; confirm the root contains `skills/atat-extension/SKILL.md`, `extensions/`, `scripts/`, and `pnpm-lock.yaml`. The installed skill directory or plugin cache is not a source checkout. Never develop in a plugin cache or installed skill directory.
+2. If this is not the `atat-extensions` repository, do not run its `pnpm` commands in the current project or this Skill's install/cache directory. Check `~/work/atat-extensions` for an existing checkout and verify its repository root and required files.
+3. If the checkout is missing, ask the user whether to clone `https://github.com/xinyao27/atat-extensions.git` into `~/work/atat-extensions`. Do not clone or install dependencies without consent. If the user chooses a different directory, get the user's approval for that location and verify that checkout's repository root before proceeding.
+4. Run all setup, scaffold, build, validation, and smoke commands from the verified `atat-extensions` root. Keep the user's application project separate unless they explicitly request source changes there.
+
+If AtAt is missing, this Skill can still guide authoring source. Install AtAt only when local installation or testing is needed and after asking the user; the `atat` Skill documents the separate app/CLI setup.
 
 Read the request for what the *user* does and when, then name the smallest set of declarations
 that serves it. Two questions decide almost everything: **when does this run** (an event the

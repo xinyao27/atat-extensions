@@ -18,7 +18,7 @@ The button greys out when Reminders is not on this Mac.
 
 - **Reminders** (`automation`), through two fixed AppleScripts: one reads the names of your
   lists, one adds the reminder. What you wrote is handed to the script as data and is never
-  part of the script itself. The first time, macOS asks whether @@ may use Reminders.
+  part of the script itself. The first time, macOS asks whether AtAt may use Reminders.
 - **Your agent** (`agent`), only when the selection is longer than a short line and
   **Suggest a title** is on.
 
