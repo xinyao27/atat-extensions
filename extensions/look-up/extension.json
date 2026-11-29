@@ -1,0 +1,140 @@
+{
+  "identifier": "look-up",
+  "name": {
+    "en": "Look Up & Speak",
+    "zh-hans": "词典与朗读"
+  },
+  "description": {
+    "en": "Looks up words in your Mac’s dictionaries and reads text aloud, offline.",
+    "zh-hans": "离线查系统词典，也能直接朗读选中或复制的文字。"
+  },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minimumAppVersion": "1.2.0",
+  "author": "@@",
+  "options": [
+    {
+      "identifier": "voiceLanguage",
+      "type": "choice",
+      "label": {
+        "en": "Reading voice",
+        "zh-hans": "朗读语音"
+      },
+      "description": {
+        "en": "Pick a fixed voice, or let the extension match the language of the text.",
+        "zh-hans": "固定一种朗读语音，或按文字语言自动匹配。"
+      },
+      "values": [
+        {
+          "value": "auto",
+          "title": {
+            "en": "Automatic",
+            "zh-hans": "自动识别"
+          }
+        },
+        {
+          "value": "en-US",
+          "title": {
+            "en": "English (US)",
+            "zh-hans": "英语（美式）"
+          }
+        },
+        {
+          "value": "en-GB",
+          "title": {
+            "en": "English (UK)",
+            "zh-hans": "英语（英式）"
+          }
+        },
+        {
+          "value": "zh-CN",
+          "title": {
+            "en": "Chinese (Simplified)",
+            "zh-hans": "中文（普通话）"
+          }
+        },
+        {
+          "value": "ja-JP",
+          "title": {
+            "en": "Japanese",
+            "zh-hans": "日语"
+          }
+        },
+        {
+          "value": "ko-KR",
+          "title": {
+            "en": "Korean",
+            "zh-hans": "韩语"
+          }
+        },
+        {
+          "value": "fr-FR",
+          "title": {
+            "en": "French",
+            "zh-hans": "法语"
+          }
+        },
+        {
+          "value": "de-DE",
+          "title": {
+            "en": "German",
+            "zh-hans": "德语"
+          }
+        },
+        {
+          "value": "es-ES",
+          "title": {
+            "en": "Spanish",
+            "zh-hans": "西班牙语"
+          }
+        }
+      ],
+      "defaultValue": "auto"
+    }
+  ],
+  "views": [
+    {
+      "identifier": "lookup"
+    }
+  ],
+  "actions": [
+    {
+      "identifier": "lookUp",
+      "title": {
+        "en": "Look Up",
+        "zh-hans": "查词典"
+      },
+      "icon": "book-open-text",
+      "surfaces": [
+        "selectionBar",
+        "clipboardHistory",
+        "captureQuickAccess"
+      ],
+      "requirements": {
+        "contentTypes": [
+          "text"
+        ]
+      },
+      "view": "lookup"
+    },
+    {
+      "identifier": "speak",
+      "title": {
+        "en": "Speak",
+        "zh-hans": "朗读"
+      },
+      "icon": "volume-high",
+      "surfaces": [
+        "selectionBar",
+        "clipboardHistory",
+        "captureQuickAccess"
+      ],
+      "requirements": {
+        "contentTypes": [
+          "text",
+          "image"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "category": "productivity",
+  "keywords": [
+    "calendar",
+    "apple calendar",
+    "event",
+    "schedule",
+    "meeting",
+    "apple"
+  ],
+  "releaseNotes": {
+    "en": "Turn selected text, clipboard entries, or screenshots into an Apple Calendar event with automatic title, time, and location extraction.",
+    "zh-hans": "把选中的文字、剪贴板条目或活动截图一键变成 Apple 日历日程，并自动提取标题、时间和地点。"
+  }
+}

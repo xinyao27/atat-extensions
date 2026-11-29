@@ -1,0 +1,12 @@
+{
+  "description": "reports too-long without throwing when a full sentence exceeds 64 characters",
+  "call": {
+    "routine": "lookup",
+    "args": ["This is a full paragraph selected in a browser that is clearly longer than sixty-four characters."]
+  },
+  "expect": {
+    "result": {
+      "status": "too-long"
+    }
+  }
+}

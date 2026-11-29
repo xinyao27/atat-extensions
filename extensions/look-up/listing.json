@@ -1,0 +1,16 @@
+{
+  "category": "writing",
+  "keywords": [
+    "dictionary",
+    "define",
+    "lookup",
+    "speak",
+    "tts",
+    "read aloud",
+    "offline"
+  ],
+  "releaseNotes": {
+    "en": "Look up words in your Mac’s offline dictionaries and read selected, copied, or captured text aloud.",
+    "zh-hans": "离线查询 Mac 系统词典，并朗读选中、复制或截图里的文字。"
+  }
+}

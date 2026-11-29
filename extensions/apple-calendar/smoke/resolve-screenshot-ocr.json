@@ -1,0 +1,20 @@
+{
+  "description": "reads event text from a poster screenshot through OCR",
+  "inputFiles": {
+    "poster.png": "fake-png-bytes"
+  },
+  "ocr": "Indie Makers Meetup\nDec 5, 19:00–21:00\nSanlitun",
+  "call": {
+    "routine": "resolveText",
+    "args": [
+      {
+        "surface": "captureQuickAccess",
+        "filePaths": ["{input}/poster.png"],
+        "modifiers": []
+      }
+    ]
+  },
+  "expect": {
+    "contains": ["Indie Makers Meetup", "Sanlitun"]
+  }
+}

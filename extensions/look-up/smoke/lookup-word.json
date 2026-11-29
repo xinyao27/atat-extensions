@@ -1,0 +1,15 @@
+{
+  "description": "looks up a word with surrounding punctuation and formats the phonetic header",
+  "definition": "serendipity | ˌserənˈdipədē | noun the occurrence and development of events by chance in a happy or beneficial way. ORIGIN 1754: coined by Horace Walpole.",
+  "call": {
+    "routine": "lookup",
+    "args": ["“Serendipity.”"]
+  },
+  "expect": {
+    "result": {
+      "status": "found",
+      "term": "Serendipity"
+    },
+    "contains": ["**serendipity**", "**ORIGIN**"]
+  }
+}

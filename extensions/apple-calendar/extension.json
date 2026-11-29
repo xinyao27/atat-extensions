@@ -1,0 +1,67 @@
+{
+  "identifier": "apple-calendar",
+  "name": {
+    "en": "Apple Calendar",
+    "zh-hans": "日历"
+  },
+  "description": {
+    "en": "Turns what you select, copy, or capture into an event in Calendar.",
+    "zh-hans": "把选中、复制或截图里的安排变成「日历」里的一条日程。"
+  },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minimumAppVersion": "1.2.0",
+  "author": "@@",
+  "entitlements": [
+    "agent",
+    "automation"
+  ],
+  "options": [
+    {
+      "identifier": "extractDetails",
+      "type": "boolean",
+      "label": {
+        "en": "Extract event details",
+        "zh-hans": "自动提取日程信息"
+      },
+      "description": {
+        "en": "Your agent fills in the title, time, and location from what you picked.",
+        "zh-hans": "由你的助手从内容里提取标题、时间和地点。"
+      },
+      "defaultValue": true
+    }
+  ],
+  "views": [
+    {
+      "identifier": "add"
+    }
+  ],
+  "actions": [
+    {
+      "identifier": "addEvent",
+      "title": {
+        "en": "Add to Calendar",
+        "zh-hans": "加到日历"
+      },
+      "icon": "calendar03",
+      "surfaces": [
+        "selectionBar",
+        "clipboardHistory",
+        "captureQuickAccess"
+      ],
+      "requirements": {
+        "contentTypes": [
+          "text",
+          "image"
+        ]
+      },
+      "requiresApp": {
+        "name": "Calendar",
+        "bundleIdentifiers": [
+          "com.apple.iCal"
+        ]
+      },
+      "view": "add"
+    }
+  ]
+}

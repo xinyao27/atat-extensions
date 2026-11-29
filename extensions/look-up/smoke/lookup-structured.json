@@ -1,0 +1,20 @@
+{
+  "description": "parses multi-sense entry into distinct POS sections, examples, derivatives, and origin",
+  "definition": "ephemeral e·phem·er·al | əˈfem(ə)rəl | adjective lasting for a very short time: fashions are ephemeral. • (chiefly of plants) having a very short life cycle: chickweed is an ephemeral weed. noun an ephemeral plant: ephemerals avoid the periods of drought as seeds. DERIVATIVES ephemerality | əˌfem(ə)ˈralədē | noun ephemerally | əˈfem(ə)rəlē | adverb ORIGIN late 16th century: from Greek ephēmeros + -al.",
+  "call": {
+    "routine": "lookup",
+    "args": ["ephemeral"]
+  },
+  "expect": {
+    "result": {
+      "status": "found",
+      "term": "ephemeral",
+      "parsed": {
+        "headword": "e·phem·er·al",
+        "phonetic": "/əˈfem(ə)rəl/",
+        "derivatives": ["ephemerality", "ephemerally"]
+      }
+    },
+    "contains": ["Lasting for a very short time.", "“fashions are ephemeral”", "late 16th century"]
+  }
+}

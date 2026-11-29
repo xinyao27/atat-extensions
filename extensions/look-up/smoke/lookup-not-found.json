@@ -1,0 +1,13 @@
+{
+  "description": "returns not-found cleanly when no enabled dictionary has an entry",
+  "call": {
+    "routine": "lookup",
+    "args": ["flargleblorp"]
+  },
+  "expect": {
+    "result": {
+      "status": "not-found",
+      "term": "flargleblorp"
+    }
+  }
+}

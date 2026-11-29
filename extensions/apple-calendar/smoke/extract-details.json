@@ -1,0 +1,25 @@
+{
+  "description": "extracts structured title, start, end, and location from natural language via agent",
+  "agent": "{\"title\":\"Pricing sync\",\"start\":\"2026-12-03 15:00\",\"end\":\"2026-12-03 16:00\",\"allDay\":false,\"location\":\"Zoom\"}",
+  "call": {
+    "routine": "extract",
+    "args": [
+      "Let's sync Thursday 3pm on pricing over Zoom.",
+      "2026-11-29T15:00:00+08:00"
+    ]
+  },
+  "expect": {
+    "result": {
+      "title": "Pricing sync",
+      "location": "Zoom",
+      "allDay": false,
+      "startYear": 2026,
+      "startMonth": 12,
+      "startDay": 3,
+      "startHour": 15,
+      "startMinute": 0,
+      "endHour": 16,
+      "endMinute": 0
+    }
+  }
+}

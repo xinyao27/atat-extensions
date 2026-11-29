@@ -1,0 +1,20 @@
+{
+  "description": "creates a timed event with location and notes via unit-separated input",
+  "appleScript": "Work",
+  "call": {
+    "routine": "add",
+    "args": [
+      "cal-work",
+      "Pricing sync",
+      "Zoom",
+      "Let's sync Thursday 3pm on pricing.",
+      false,
+      "2026-12-03T15:00:00+08:00",
+      "2026-12-03T16:00:00+08:00"
+    ]
+  },
+  "expect": {
+    "result": "Work",
+    "appleScripts": ["make new event", "Pricing sync", "Zoom"]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "description": "speaks selected text aloud directly",
+  "call": {
+    "action": "speak",
+    "input": {
+      "surface": "selectionBar",
+      "text": "Good morning, Chen.",
+      "modifiers": []
+    }
+  },
+  "expect": {
+    "spoken": ["Good morning, Chen."]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "description": "lists writable calendars from Calendar.app",
+  "appleScript": "cal-work\tWork\ncal-personal\tPersonal\n",
+  "call": {
+    "routine": "calendars",
+    "args": []
+  },
+  "expect": {
+    "result": [
+      { "id": "cal-work", "name": "Work" },
+      { "id": "cal-personal", "name": "Personal" }
+    ],
+    "appleScripts": ["repeat with aCal in every calendar", "writable of aCal"]
+  }
+}

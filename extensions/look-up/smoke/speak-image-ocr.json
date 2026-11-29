@@ -1,0 +1,18 @@
+{
+  "description": "reads text recognized from a screenshot via OCR",
+  "inputFiles": {
+    "capture.png": "fake-png-bytes"
+  },
+  "ocr": "会议改到明天下午三点",
+  "call": {
+    "action": "speak",
+    "input": {
+      "surface": "captureQuickAccess",
+      "filePaths": ["{input}/capture.png"],
+      "modifiers": []
+    }
+  },
+  "expect": {
+    "spoken": ["会议改到明天下午三点"]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "creates an all-day event",
+  "appleScript": "Personal",
+  "call": {
+    "routine": "add",
+    "args": [
+      "cal-personal",
+      "Flight to Tokyo",
+      "Narita Airport",
+      "",
+      true,
+      "2026-12-10T09:00:00+08:00",
+      "2026-12-10T18:00:00+08:00"
+    ]
+  },
+  "expect": {
+    "result": "Personal",
+    "appleScripts": ["allday event:isAllDay", "Flight to Tokyo", "\u001f1\u001f"]
+  }
+}
