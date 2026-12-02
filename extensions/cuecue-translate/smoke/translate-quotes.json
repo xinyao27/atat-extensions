@@ -1,6 +1,5 @@
 {
   "description": "the selection travels as the handler's input, quoted, never spliced into the script",
-  "appleScript": "你好",
   "call": {
     "action": "translate",
     "input": {
@@ -9,10 +8,10 @@
     }
   },
   "expect": {
-    "result": "你好",
+    "result": null,
     "appleScripts": [
       "say \"hi\"\n$HOME && `whoami`",
-      "translate selectedText"
+      "show translation selectedText"
     ]
   }
 }

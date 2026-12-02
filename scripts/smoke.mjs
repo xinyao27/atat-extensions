@@ -558,6 +558,7 @@ function makeContext(manifest, scenario, roots, state) {
         );
       }
       state.appleScripts.push({ source: script, input: hasInput ? String(input) : null });
+      if (scenario.appleScriptError) throw new Error(String(scenario.appleScriptError));
       const canned = scenario.appleScript;
       if (canned === undefined || canned === null) return null;
       if (typeof canned === "object") {

@@ -1,0 +1,21 @@
+{
+  "description": "a screenshot opens CueCue's interactive image translation window",
+  "inputFiles": {
+    "shot.png": "png-bytes"
+  },
+  "call": {
+    "action": "translate",
+    "input": {
+      "surface": "captureQuickAccess",
+      "filePaths": ["{input}/shot.png"]
+    }
+  },
+  "expect": {
+    "result": null,
+    "appleScripts": [
+      "on atatSelection(imagePath)",
+      "shot.png",
+      "show image translation imagePath"
+    ]
+  }
+}

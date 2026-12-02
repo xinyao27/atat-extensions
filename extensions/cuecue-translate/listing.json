@@ -7,7 +7,7 @@
     "selection"
   ],
   "releaseNotes": {
-    "en": "Initial release.",
-    "zh-hans": "首个版本。"
+    "en": "Opens CueCue's native floating translation popover for text and interactive image translation window for screenshots and images.",
+    "zh-hans": "文本划词直接呼出 CueCue 原生翻译浮窗，截图与图片直接打开 CueCue 交互式图译窗口。"
   }
 }

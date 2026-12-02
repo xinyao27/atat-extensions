@@ -1,17 +1,11 @@
 # CueCue Translate
 
-Translate what you select — or the text in a screenshot — with CueCue.
+Translate selected text in CueCue's floating popover, or open a screenshot in CueCue's interactive image translator.
 
-Select text anywhere and pick **Translate with CueCue** on AtAt's selection bar, or press it
-on a screenshot's quick-access card. The translation appears on AtAt's result card, where you
-can copy it or put it in place of the selection.
+Select text anywhere and click **Translate with CueCue** on AtAt's selection bar to open CueCue's floating translation popover right near your cursor, with language switching, tone controls, engine selection, speech, copy, and pin. Click it on a screenshot's Quick Access card to open that image directly in CueCue's interactive image translation window.
 
 ## What it touches
 
-The extension asks CueCue through its AppleScript `translate` command, with the selected text
-passed as data — never spliced into a script, and no shell involved. CueCue answers with
-whichever engine and languages it is set to, the same as its own `⌘⇧Space`, so installing
-CueCue and signing in is all the setup there is.
+The extension sends text to CueCue through its AppleScript `show translation` command and images through `show image translation`, always passed as data parameters with no shell involved. CueCue uses whichever engine and languages you already configured in CueCue.
 
-CueCue has to be installed; the button greys out and the extension's page links to
-[cuecueapp.com](https://cuecueapp.com) while it is not.
+CueCue must be installed; if it is missing, the button dims and the extension page links to [cuecueapp.com](https://cuecueapp.com).

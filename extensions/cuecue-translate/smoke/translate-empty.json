@@ -1,0 +1,14 @@
+{
+  "description": "an empty input notifies the user without calling CueCue",
+  "call": {
+    "action": "translate",
+    "input": {
+      "surface": "selectionBar",
+      "text": "   "
+    }
+  },
+  "expect": {
+    "result": null,
+    "notifications": ["Nothing to translate"]
+  }
+}

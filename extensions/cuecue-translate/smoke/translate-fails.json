@@ -1,6 +1,6 @@
 {
-  "description": "a failed run says to open CueCue and returns nothing rather than an empty paste",
-  "appleScript": "",
+  "description": "a failed run says to open CueCue and returns nothing",
+  "appleScriptError": "CueCue is not running",
   "call": {
     "action": "translate",
     "input": {
