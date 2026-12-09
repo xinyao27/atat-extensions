@@ -7,7 +7,15 @@ const EXTENSIONS = join(ROOT, "extensions");
 const IDENTIFIER = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 /// A System Settings pane's bundle identifier, as `systemSettingsLink.pane` carries it.
 const SETTINGS_PANE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const MINIMUM_APP_VERSION = /^\d+(?:\.\d+){0,2}$/;
+const FORBIDDEN_APP_SCOPE = new Set([
+  "com.apple.keychainaccess",
+  "com.apple.securityagent",
+  "com.apple.passwords",
+  "com.apple.localauthentication.uiagent",
+  "com.apple.coreservicesuiagent",
+  "com.apple.systempreferences",
+]);
 const ENTITLEMENTS = new Set([
   "network",
   "secrets",
@@ -66,8 +74,29 @@ const HOOK_FIELDS = new Set(["hook", "requirements"]);
 const READ_FIELDS = new Set(["identifier", "paths", "title"]);
 /// Directories the host refuses whatever a extension says it wants them for: the home folder
 /// and `~/Library` are not a folder but every folder, and the rest hold credentials.
-const REFUSED_READ_PATHS = new Set(["~", "~/library"]);
-const REFUSED_READ_TREES = ["~/.ssh", "~/.gnupg", "~/.aws", "~/library/keychains"];
+const REFUSED_READ_PATHS = new Set(["~", "~/library", "~/.codex"]);
+const REFUSED_READ_TREES = [
+  "~/.ssh",
+  "~/.gnupg",
+  "~/.aws",
+  "~/.azure",
+  "~/.docker",
+  "~/.kube",
+  "~/.config/gh",
+  "~/.config/gcloud",
+  "~/.password-store",
+  "~/library/keychains",
+  "~/library/cookies",
+  "~/library/httpstorages",
+  "~/library/containers/com.apple.safari",
+  "~/library/application support/google/chrome",
+  "~/library/application support/chromium",
+  "~/library/application support/bravesoftware",
+  "~/library/application support/microsoft edge",
+  "~/library/application support/arc",
+  "~/library/application support/vivaldi",
+  "~/library/application support/firefox",
+];
 const ROOT_FIELDS = new Set([
   "identifier",
   "name",
@@ -84,7 +113,7 @@ const ROOT_FIELDS = new Set([
   "actions",
   "options",
   "views",
-  "panels",
+  "panel",
   "reads",
 ]);
 const LISTING_CATEGORIES = new Set([
@@ -259,10 +288,12 @@ function validateManifest(manifest, directoryName) {
   localizable(value.name, `${identifier}.name`);
   localizable(value.description, `${identifier}.description`);
   const version = string(value.version, `${identifier}.version`);
-  if (!SEMVER.test(version)) fail(`${identifier}: version must be semver`);
+  if (!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(version)) {
+    fail(`${identifier}: version must be semver`);
+  }
   if (value.apiVersion !== 1) fail(`${identifier}: apiVersion must be 1`);
-  if (value.minimumAppVersion !== undefined && !SEMVER.test(string(value.minimumAppVersion, `${identifier}.minimumAppVersion`))) {
-    fail(`${identifier}: minimumAppVersion must be semver`);
+  if (value.minimumAppVersion !== undefined && !MINIMUM_APP_VERSION.test(string(value.minimumAppVersion, `${identifier}.minimumAppVersion`))) {
+    fail(`${identifier}: minimumAppVersion must be major[.minor[.patch]]`);
   }
   if (value.author !== undefined && string(value.author, `${identifier}.author`).length > 200) {
     fail(`${identifier}: author exceeds 200 characters`);
@@ -286,9 +317,12 @@ function validateManifest(manifest, directoryName) {
     if (bundleId.includes(" ") || bundleId.includes("/")) {
       fail(`${identifier}: invalid appScope bundle identifier ${bundleId}`);
     }
+    if (FORBIDDEN_APP_SCOPE.has(bundleId.toLowerCase())) {
+      fail(`${identifier}: appScope cannot target protected security app ${bundleId}`);
+    }
   }
-  if (entitlements.includes("app.control") && appScope.length === 0) {
-    fail(`${identifier}: appScope is required when declaring the app.control entitlement`);
+  if ((entitlements.includes("app.read") || entitlements.includes("app.control")) && appScope.length === 0) {
+    fail(`${identifier}: appScope is required when declaring app.read or app.control`);
   }
 
   const hooks = new Set();
@@ -311,7 +345,7 @@ function validateManifest(manifest, directoryName) {
     views.add(view);
   }
 
-  const actions = new Set();
+  const actions = new Map();
   for (const [index, entry] of array(value.actions ?? [], `${identifier}.actions`).entries()) {
     const action = object(entry, `${identifier}.actions[${index}]`);
     for (const key of Object.keys(action)) {
@@ -319,7 +353,7 @@ function validateManifest(manifest, directoryName) {
     }
     const name = string(action.identifier, `${identifier}.actions[${index}].identifier`);
     if (actions.has(name)) fail(`${identifier}: duplicate action ${name}`);
-    actions.add(name);
+    actions.set(name, action);
     localizable(action.title, `${identifier}.actions[${index}].title`);
     const surfaces = uniqueStrings(action.surfaces, `${identifier}.actions[${index}].surfaces`, SURFACES);
     if (surfaces.length === 0) fail(`${identifier}: action ${name} has no surface`);
@@ -350,12 +384,25 @@ function validateManifest(manifest, directoryName) {
       if (route !== "none") fail(`${identifier}: URL action cannot also declare an after route`);
     }
     if (action.view !== undefined) {
-      // One action walks exactly one mode — URL, JS handler, React view — and a view opens
+      // One action walks exactly one mode — URL, JS handler, React view, or local script — and a view opens
       // an interface rather than returning a string for an `after` route to consume.
       const view = string(action.view, `${identifier}.actions[${index}].view`);
       if (!views.has(view)) fail(`${identifier}: action ${name} names a view that was not declared: ${view}`);
       if (action.url !== undefined) fail(`${identifier}: action ${name} cannot declare both a URL and a view`);
       if (route !== "none") fail(`${identifier}: a view action cannot also declare an after route`);
+    }
+    if (action.script !== undefined) {
+      const script = string(action.script, `${identifier}.actions[${index}].script`);
+      const segments = script.split("/");
+      if (script.startsWith("/") || segments.some((s) => s.length === 0 || s === "." || s === "..")) {
+        fail(`${identifier}: action ${name} script must be a clean relative path inside the package`);
+      }
+      if (!entitlements.includes("automation")) {
+        fail(`${identifier}: action ${name} with script requires the automation entitlement`);
+      }
+      if (action.url !== undefined || action.view !== undefined) {
+        fail(`${identifier}: action ${name} script cannot be combined with url or view`);
+      }
     }
   }
 
@@ -386,7 +433,17 @@ function validateManifest(manifest, directoryName) {
     const values = optionValues(option.values, `${field}.values`);
     if (type === "choice" && values.length === 0) fail(`${identifier}: choice ${name} needs values`);
     if (["secret", "folder"].includes(type) && option.defaultValue !== undefined) fail(`${identifier}: ${type} cannot have a default`);
-    if (option.defaultValue !== undefined && type === "choice" && !values.includes(option.defaultValue)) fail(`${identifier}: ${name} default is not one of its values`);
+    if (option.defaultValue !== undefined) {
+      if (type === "boolean" && typeof option.defaultValue !== "boolean") {
+        fail(`${identifier}: boolean option ${name} defaultValue must be a boolean`);
+      }
+      if ((type === "string" || type === "choice") && typeof option.defaultValue !== "string") {
+        fail(`${identifier}: ${type} option ${name} defaultValue must be a string`);
+      }
+      if (type === "choice" && !values.includes(option.defaultValue)) {
+        fail(`${identifier}: ${name} default is not one of its values`);
+      }
+    }
     if (option.defaultPath !== undefined) {
       if (type !== "folder") fail(`${identifier}: only a folder option can declare defaultPath`);
       if (!FOLDER_DEFAULT_PATHS.has(option.defaultPath)) fail(`${identifier}: unsupported defaultPath ${option.defaultPath}`);
@@ -468,7 +525,9 @@ function validateManifest(manifest, directoryName) {
     const kind = string(trigger.on, `${field}.on`);
     if (!TRIGGER_KINDS.has(kind)) fail(`${identifier}: unsupported trigger kind ${kind}`);
     const actionName = string(trigger.action, `${field}.action`);
-    if (!actions.has(actionName)) fail(`${identifier}: trigger references undeclared action ${actionName}`);
+    const targetAction = actions.get(actionName);
+    if (!targetAction) fail(`${identifier}: trigger references undeclared action ${actionName}`);
+    if (targetAction.view !== undefined) fail(`${identifier}: trigger cannot target a view action ${actionName}`);
     if (kind === "folder") {
       const folderPath = string(trigger.path, `${field}.path`);
       if (!folderPath.startsWith("~/") || folderPath.includes("..") || folderPath.includes("*")) {
@@ -477,6 +536,12 @@ function validateManifest(manifest, directoryName) {
       const lowered = folderPath.toLowerCase().replace(/\/+$/, "");
       if (REFUSED_READ_PATHS.has(lowered) || REFUSED_READ_TREES.some((root) => lowered === root || lowered.startsWith(`${root}/`))) {
         fail(`${field}.path is refused by security policy: ${folderPath}`);
+      }
+    } else if (kind === "clipboard") {
+      if (trigger.match !== undefined) {
+        const pattern = string(trigger.match, `${field}.match`);
+        if (pattern.length > 512) fail(`${field}.match exceeds 512 characters`);
+        try { new RegExp(pattern); } catch { fail(`${field}.match is not a valid regex`); }
       }
     } else if (kind === "appActivated") {
       if (uniqueStrings(trigger.bundleIds, `${field}.bundleIds`).length === 0) {
@@ -489,14 +554,18 @@ function validateManifest(manifest, directoryName) {
     }
   }
 
-  const panels = array(value.panels ?? [], `${identifier}.panels`);
-  if (panels.length > 1) fail(`${identifier}: API v1 allows one panel`);
-  for (const [index, entry] of panels.entries()) {
-    const panel = object(entry, `${identifier}.panels[${index}]`);
-    string(panel.identifier, `${identifier}.panels[${index}].identifier`);
-    const view = string(panel.view, `${identifier}.panels[${index}].view`);
+  if (value.panel !== undefined) {
+    const panel = object(value.panel, `${identifier}.panel`);
+    for (const key of Object.keys(panel)) {
+      if (!["identifier", "title", "icon", "view"].includes(key)) {
+        fail(`${identifier}: unsupported panel field ${key}`);
+      }
+    }
+    string(panel.identifier, `${identifier}.panel.identifier`);
+    const view = string(panel.view, `${identifier}.panel.view`);
     if (!views.has(view)) fail(`${identifier}: panel references undeclared view ${view}`);
-    localizable(panel.title, `${identifier}.panels[${index}].title`);
+    localizable(panel.title, `${identifier}.panel.title`);
+    if (panel.icon !== undefined) string(panel.icon, `${identifier}.panel.icon`);
   }
 
   return { identifier, version };

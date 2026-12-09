@@ -177,6 +177,19 @@ declare module "@atat/api" {
       do(options: AppDoOptions): Promise<AppDoResult>;
     };
 
+    /**
+     * Entitlement: `tasksRead`. Redacted snapshot of AtAt's foreground and background tasks.
+     */
+    tasks: {
+      list(opts?: { includeIdle?: boolean; includeRemote?: boolean }): Promise<unknown>;
+    };
+
+    /** Open or configure AtAt's 3D Agent Town window. */
+    town: {
+      open(patch?: { season?: string; weather?: string; timeOfDay?: string; demo?: boolean }): Promise<void>;
+      configure(patch: { season?: string; weather?: string; timeOfDay?: string; demo?: boolean }): Promise<void>;
+    };
+
     log(message: string): void;
   }
 
@@ -389,6 +402,8 @@ declare module "@atat/api" {
       input: SuggestionContextInput,
       ctx: HostContext
     ) => Promise<SuggestionContextResult | void>;
+    /** Fires when AtAt's foreground or background task state changes (requires `tasksRead`). */
+    activityChanged?: (input: unknown, ctx: HostContext) => Promise<void>;
   }
 
   /** A string return goes to the action's `after` route; `void` means it handled itself. */

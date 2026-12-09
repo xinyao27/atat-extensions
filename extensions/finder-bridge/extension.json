@@ -5,8 +5,8 @@
     "zh-hans": "访达桥"
   },
   "description": {
-    "en": "Summarize selected Finder files, suggest clean names, and trigger silent Finder menu shortcuts from SmartBar or `atat run`.",
-    "zh-hans": "在 SmartBar 或 `atat run` 中总结访达选中文件、生成规范命名建议，或静默触发访达菜单快捷键。"
+    "en": "Suggest clean filenames for selected Finder items and trigger silent Finder menu shortcuts from SmartBar or `atat run`.",
+    "zh-hans": "在 SmartBar 或 `atat run` 中为访达选中文件生成规范命名建议，并静默触发访达菜单快捷键。"
   },
   "version": "1.0.0",
   "apiVersion": 1,

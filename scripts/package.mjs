@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFile, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const EXTENSIONS = join(ROOT, "extensions");
@@ -66,7 +66,17 @@ try {
     const packageDirectory = join(stagingRoot, packageName);
     await mkdir(packageDirectory, { recursive: true });
     await writeFile(join(packageDirectory, "extension.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-    await copyFile(join(source, "main.js"), join(packageDirectory, "main.js"));
+    try {
+      await copyFile(join(source, "main.js"), join(packageDirectory, "main.js"));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    for (const action of manifest.actions ?? []) {
+      if (!action.script) continue;
+      const scriptTarget = join(packageDirectory, action.script);
+      await mkdir(dirname(scriptTarget), { recursive: true });
+      await copyFile(join(source, action.script), scriptTarget);
+    }
     for (const optional of ["icon.png", "README.md"]) {
       try { await copyFile(join(source, optional), join(packageDirectory, optional)); } catch (error) {
         if (error.code !== "ENOENT") throw error;
@@ -125,6 +135,8 @@ try {
       minimumAppVersion: manifest.minimumAppVersion ?? "0.10.0",
       entitlements: manifest.entitlements ?? [],
       networkHosts: manifest.networkHosts ?? [],
+      appScope: manifest.appScope ?? [],
+      triggers: manifest.triggers ?? [],
       hooks: (manifest.hooks ?? []).map((hook) => hook.hook),
       catalog: {
         name: manifest.name,
@@ -141,7 +153,7 @@ try {
         title: action.title,
         surfaces: action.surfaces,
       })),
-      panel: manifest.panels?.[0] ? { title: manifest.panels[0].title } : null,
+      panel: manifest.panel ? { title: manifest.panel.title } : null,
       readme,
       artifact: {
         fileName: archiveName,

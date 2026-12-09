@@ -105,6 +105,8 @@ A scenario is one hook call or one action call, with the world it happens in:
     "spoken":        ["substring of a speak() text"],
     "appleScripts":  ["substring of a runAppleScript source or input"],
     "requests":      ["substring of a fetch: \"POST https://…\" or the request body"],
+    "appSeen":       ["substring of a ctx.app.see options JSON"],
+    "appActions":    ["substring of a ctx.app.do options JSON"],
     "storage":       { "key": { "any": "json" } }              // deep subset, after the call
   }
 }
@@ -597,7 +599,10 @@ function makeContext(manifest, scenario, roots, state) {
           throw new Error('app.see needs the "app.read" entitlement');
         }
         const scope = Array.isArray(manifest.appScope) ? manifest.appScope : [];
-        if (scope.length > 0 && opts.app && !scope.some((id) => id.toLowerCase() === String(opts.app).toLowerCase())) {
+        if (scope.length === 0) {
+          throw new Error("app.see requires a non-empty appScope in extension.json");
+        }
+        if (opts.app && !scope.some((id) => id.toLowerCase() === String(opts.app).toLowerCase())) {
           throw new Error(`Blocked cross-app access: '${opts.app}' is outside allowed appScope`);
         }
         state.appSeen.push(opts);
@@ -703,8 +708,30 @@ function contractErrors(result, roots, hook) {
   return errors;
 }
 
+const KNOWN_EXPECT_KEYS = new Set([
+  "result",
+  "contains",
+  "files",
+  "notifications",
+  "log",
+  "copied",
+  "pasted",
+  "favorites",
+  "spoken",
+  "appleScripts",
+  "requests",
+  "appSeen",
+  "appActions",
+  "storage",
+]);
+
 async function expectationErrors(expected, result, state, roots) {
   const errors = [];
+  for (const key of Object.keys(expected)) {
+    if (!KNOWN_EXPECT_KEYS.has(key)) {
+      errors.push(`unknown expect key ${JSON.stringify(key)} (supported: ${[...KNOWN_EXPECT_KEYS].join(", ")})`);
+    }
+  }
   if (expected.result !== undefined) subsetErrors(result, expected.result, "result", errors);
 
   for (const needle of expected.contains ?? []) {
@@ -752,6 +779,8 @@ async function expectationErrors(expected, result, state, roots) {
     appleScripts: state.appleScripts.map((run) => `${run.source}\n${run.input ?? ""}`),
     // One line per request: method, URL, then the body, so a needle can name any of them.
     requests: state.requests.map((request) => `${request.method} ${request.url}\n${request.body ?? ""}`),
+    appSeen: state.appSeen.map((opts) => JSON.stringify(opts)),
+    appActions: state.appActions.map((opts) => JSON.stringify(opts)),
   };
   for (const [key, values] of Object.entries(collections)) {
     for (const needle of expected[key] ?? []) {

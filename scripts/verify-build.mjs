@@ -59,8 +59,8 @@ function verifyExports(identifier, definition, manifest) {
     }
   }
   for (const action of manifest.actions ?? []) {
-    // A URL template and a view both run without a JS action handler; neither may export one.
-    if (action.url || action.view) continue;
+    // URL templates, views, and local script actions run without a JS action handler.
+    if (action.url || action.view || action.script) continue;
     if (typeof definition.actions?.[action.identifier] !== "function") {
       throw new Error(`${identifier}: missing exported action ${action.identifier}`);
     }

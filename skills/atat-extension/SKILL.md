@@ -45,7 +45,7 @@ host already has, or a button the user presses?) and **what does the user get ba
 | "…and let me keep talking to the agent about it" | `after: "composer"` |
 | "open <site> with whatever I selected" | action with a `url` template — no code at all |
 | "click the button and give me an interface to work in" | action with `view: "<id>"` + a `views` entry — the host opens the component in a floating window |
-| "let me browse or clean up what it saved" | a `views` entry + a `panels` entry (one Settings tab per extension) |
+| "let me browse or clean up what it saved" | a `views` entry + a `panel` object (one Settings tab per extension) |
 | the user picks where files go | `folder` option, plus `defaultPath` so it works on install |
 | "read what <other app> left on disk" | a `reads` declaration per app, and `files.roots` to find out whether it is installed |
 | the user supplies an API key or token | `secret` option |
@@ -158,8 +158,10 @@ schema. What it cannot tell you:
 - **`minimumAppVersion` is the oldest AtAt the extension runs on.** Bump it when you use a host API
   that arrived in a newer build — `runAppleScript`, `favorites.add` and `agent.ask`'s `skill`
   arrived in 0.10.0; `contextAssembled`'s `block` arrived in 1.3.0; the `suggestionContext`
-  hook, `ctx.sources`, `ctx.translate` and their entitlements arrived in 2.0.0 — so an older AtAt lists the
-  extension with "needs @@ x.y or newer" instead of failing at the first call.
+  hook, `ctx.sources`, `ctx.translate` and their entitlements arrived in 2.0.0; `ctx.app.see` /
+  `ctx.app.do`, `app.read` / `app.control`, `appScope`, `smartBar`, `automation`, and `triggers`
+  arrived in 2.7.0 — so an older AtAt lists the extension with "needs @@ x.y or newer" instead of
+  failing at the first call.
 - **A hook's failure never holds a message.** The pipeline always moves on — there is no
   `onTimeout` field, and the host refuses a manifest that writes one. The only way a check
   stops a send is returning `block: { reason }` from `contextAssembled` itself, and the user
@@ -488,8 +490,9 @@ Before opening the pull request, check `REVIEW_POLICY.md` against the change:
 
 ## Reference: gotchas
 
-- Three action surfaces exist — `selectionBar`, `clipboardHistory` and `captureQuickAccess` —
-  and a view renders either as a Settings panel or in the floating window a view action opens.
+- Five action surfaces exist — `selectionBar`, `clipboardHistory`, `captureQuickAccess`, `smartBar`
+  and `automation` — and a view renders either as a Settings panel (declared under the singular
+  `panel` object in `extension.json`) or in the floating window a view action opens.
   There is no surface while capturing, on the agent's answer, or on a composer pill yet.
 - The identifier appears three times — directory name, `extension.json`'s `identifier`, and the
   install directory. Renaming means all three, and `pnpm validate` fails until they agree.
@@ -545,7 +548,7 @@ atat app see --app "WeChat" --menu --ocr
 Check the returned `bundleId`, `menu` shortcuts (locale-independent!), `elements` (`AXTextArea`, `AXButton`, ...), and `ocr` blocks.
 
 ### 2. Declare minimal `entitlements`, `appScope`, and optional `triggers`
-- Declare `"app.read"` for `ctx.app.see(...)`, and `"app.control"` + explicit `"appScope": ["com.tencent.xinWeChat"]` for `ctx.app.do(...)`. The host hard-blocks any cross-app escape outside `appScope`.
+- Declare `"app.read"` for `ctx.app.see(...)`, `"app.control"` for `ctx.app.do(...)`, and an explicit `"appScope": ["com.tencent.xinWeChat"]` whenever either entitlement is declared. The host hard-blocks any cross-app escape outside `appScope` and rejects protected security apps (Keychain Access, Passwords, System Settings, SecurityAgent).
 - Put buttons on `"surfaces": ["smartBar"]` for contextual window actions, or `"surfaces": ["automation"]` for headless `atat run` and background triggers.
 - Add `"triggers"` (`folder`, `clipboard`, `appActivated`, `schedule`) to automate repetitive Mac tasks without building a separate workflow DSL. AtAt enforces `depth < 1` anti-loop protection and focus arbitration automatically.
 
@@ -554,8 +557,10 @@ Check the returned `bundleId`, `menu` shortcuts (locale-independent!), `elements
 - **Never** send messages, delete files, or call `osascript display dialog`. Return `JSON.stringify({ choices: [{ title, text }] })` with `"after": "show"` for multi-option pickers so AtAt renders its native Liquid Glass Choice Card.
 
 ### 4. Test locally in 1 line (Magpie-style)
+`pnpm verify` deletes `main.js` when it finishes, so run `pnpm build <id>` right before installing the local directory:
+
 ```sh
-pnpm build <id> && pnpm smoke <id> && pnpm verify
+pnpm verify && pnpm smoke <id> && pnpm build <id>
 atat run --install ./extensions/<id>
 atat run <id>.<action>
 ```

@@ -1,0 +1,34 @@
+{
+  "description": "draftReply focuses WeChat's composer when exposed in AX and pastes without sending",
+  "appSee": {
+    "snapshotId": "wc-draft-1",
+    "app": "微信",
+    "bundleId": "com.tencent.xinWeChat",
+    "pid": 2001,
+    "window": { "x": 0, "y": 0, "width": 1000, "height": 700 },
+    "elapsedMs": 14,
+    "textLines": [],
+    "elements": [
+      {
+        "ref": "r12",
+        "role": "AXTextArea",
+        "name": "输入",
+        "frame": { "x": 300, "y": 540, "width": 660, "height": 120 }
+      }
+    ]
+  },
+  "call": {
+    "action": "draftReply",
+    "input": {
+      "surface": "automation",
+      "text": "收到，我先看一下"
+    }
+  },
+  "expect": {
+    "appActions": [
+      "\"focus\":\"r12\"",
+      "\"paste\":\"收到，我先看一下\""
+    ],
+    "result": "{\"drafted\":true,\"tier\":\"tier2_input\",\"detail\":\"smoke-ok\"}"
+  }
+}

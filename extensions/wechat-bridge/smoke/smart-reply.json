@@ -1,16 +1,32 @@
 {
-  "description": "smartReply turns chat context into a 3-option Liquid Glass Choice Card payload",
+  "description": "smartReply reads live WeChat chat on SmartBar and returns a 3-option Liquid Glass Choice Card payload",
   "locale": "zh-Hans",
+  "appSee": {
+    "snapshotId": "wc-2",
+    "app": "微信",
+    "bundleId": "com.tencent.xinWeChat",
+    "pid": 2001,
+    "window": { "x": 0, "y": 0, "width": 1000, "height": 700 },
+    "elapsedMs": 32,
+    "textLines": ["微信"],
+    "ocr": [
+      { "text": "周三下午两点开评审会方便吗？", "frame": { "x": 200, "y": 300, "width": 320, "height": 28 } }
+    ],
+    "elements": []
+  },
   "call": {
     "action": "smartReply",
     "input": {
       "surface": "smartBar",
-      "text": "周三下午两点开评审会方便吗？",
+      "text": "stale unrelated clipboard text",
       "sourceBundleID": "com.tencent.xinWeChat"
     }
   },
-  "agent": "{\"choices\":[{\"title\":\"轻松自然\",\"text\":\"可以呀，周三两点见\"},{\"title\":\"简短直接\",\"text\":\"方便，两点准时参加\"},{\"title\":\"礼貌稳妥\",\"text\":\"好的，周三下午两点没问题\"}]}",
+  "agent": {
+    "周三下午两点开评审会方便吗": "{\"choices\":[{\"title\":\"轻松自然\",\"text\":\"可以呀，周三两点见\"},{\"title\":\"简短直接\",\"text\":\"方便，两点准时参加\"},{\"title\":\"礼貌稳妥\",\"text\":\"好的，周三下午两点没问题\"}]}"
+  },
   "expect": {
+    "appSeen": ["\"ocr\":true"],
     "result": "{\"choices\":[{\"title\":\"轻松自然\",\"text\":\"可以呀，周三两点见\"},{\"title\":\"简短直接\",\"text\":\"方便，两点准时参加\"},{\"title\":\"礼貌稳妥\",\"text\":\"好的，周三下午两点没问题\"}]}"
   }
 }
