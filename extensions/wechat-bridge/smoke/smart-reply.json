@@ -1,0 +1,16 @@
+{
+  "description": "smartReply turns chat context into a 3-option Liquid Glass Choice Card payload",
+  "locale": "zh-Hans",
+  "call": {
+    "action": "smartReply",
+    "input": {
+      "surface": "smartBar",
+      "text": "周三下午两点开评审会方便吗？",
+      "sourceBundleID": "com.tencent.xinWeChat"
+    }
+  },
+  "agent": "{\"choices\":[{\"title\":\"轻松自然\",\"text\":\"可以呀，周三两点见\"},{\"title\":\"简短直接\",\"text\":\"方便，两点准时参加\"},{\"title\":\"礼貌稳妥\",\"text\":\"好的，周三下午两点没问题\"}]}",
+  "expect": {
+    "result": "{\"choices\":[{\"title\":\"轻松自然\",\"text\":\"可以呀，周三两点见\"},{\"title\":\"简短直接\",\"text\":\"方便，两点准时参加\"},{\"title\":\"礼貌稳妥\",\"text\":\"好的，周三下午两点没问题\"}]}"
+  }
+}

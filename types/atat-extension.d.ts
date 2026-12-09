@@ -165,7 +165,86 @@ declare module "@atat/api" {
       ask(prompt: string, opts?: { timeoutMs?: number; skill?: string }): Promise<string>;
     };
 
+    /**
+     * Scoped macOS app inspection and control routed through AtAt's `AppControlKernel`.
+     * - `see` requires `app.read` (or `app.control`).
+     * - `do` requires `app.control` AND a non-empty `appScope` in `extension.json`.
+     * Destructive or external actions (Send, Delete, Quit, Return) automatically pause for
+     * user confirmation in AtAt's native Liquid Glass bar; password fields are hard-refused.
+     */
+    app: {
+      see(options?: AppSeeOptions): Promise<AppSeeResult>;
+      do(options: AppDoOptions): Promise<AppDoResult>;
+    };
+
     log(message: string): void;
+  }
+
+  export interface AppSeeOptions {
+    app?: string;
+    menu?: boolean;
+    ocr?: boolean;
+    screenshot?: boolean;
+  }
+
+  export interface AppElementInfo {
+    ref: string;
+    role: string;
+    name: string;
+    frame: { x: number; y: number; width: number; height: number };
+  }
+
+  export interface AppMenuItemInfo {
+    path: string;
+    title: string;
+    shortcut?: string;
+    enabled: boolean;
+  }
+
+  export interface AppOCRBlock {
+    text: string;
+    frame: { x: number; y: number; width: number; height: number };
+  }
+
+  export interface AppSeeResult {
+    snapshotId: string;
+    app: string;
+    bundleId: string;
+    pid: number;
+    window: { x: number; y: number; width: number; height: number };
+    elapsedMs: number;
+    textLines: string[];
+    elements: AppElementInfo[];
+    menu?: AppMenuItemInfo[];
+    ocr?: AppOCRBlock[];
+    screenshot?: string;
+  }
+
+  export interface AppDoOptions {
+    app?: string;
+    snapshotId?: string;
+    background?: boolean;
+    menu?: string;
+    press?: string;
+    focus?: string;
+    select?: string;
+    set?: string;
+    value?: string;
+    paste?: string;
+    restoreClipboard?: boolean;
+    key?: string;
+    click?: { x: number; y: number };
+    clickText?: string;
+    count?: number;
+  }
+
+  export interface AppDoResult {
+    app: string;
+    bundleId: string;
+    tier: string;
+    action: string;
+    detail: string;
+    elapsedMs: number;
   }
 
   // -------------------------------------------------------------------- hooks
@@ -273,13 +352,20 @@ declare module "@atat/api" {
 
   // ------------------------------------------------------------------ actions
 
-  export type Surface = "selectionBar" | "clipboardHistory" | "captureQuickAccess";
+  export type Surface =
+    | "selectionBar"
+    | "clipboardHistory"
+    | "captureQuickAccess"
+    | "smartBar"
+    | "automation";
 
   export interface ActionInput {
     surface: Surface;
     text?: string;
     filePaths?: string[];
     sourceBundleID?: string;
+    sourceURL?: string;
+    workingDirectory?: string;
     regexMatches?: string[];
     /** `["command", "option", "shift", "control"]`, in that order. */
     modifiers: string[];

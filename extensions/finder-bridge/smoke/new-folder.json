@@ -1,0 +1,13 @@
+{
+  "description": "newFolder triggers Finder's silent menu shortcut without moving the pointer",
+  "call": {
+    "action": "newFolder",
+    "input": {
+      "surface": "automation",
+      "sourceBundleID": "com.apple.finder"
+    }
+  },
+  "expect": {
+    "result": "{\"created\":true,\"tier\":\"tier1_menu\",\"detail\":\"smoke-ok\"}"
+  }
+}

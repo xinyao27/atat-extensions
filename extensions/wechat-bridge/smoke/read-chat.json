@@ -1,0 +1,22 @@
+{
+  "description": "readChat returns structured lines from ctx.app.see scoped to WeChat",
+  "call": {
+    "action": "readChat",
+    "input": {
+      "surface": "automation"
+    }
+  },
+  "appSee": {
+    "snapshotId": "wc-1",
+    "app": "微信",
+    "bundleId": "com.tencent.xinWeChat",
+    "pid": 2001,
+    "window": { "x": 0, "y": 0, "width": 1000, "height": 700 },
+    "elapsedMs": 45,
+    "textLines": ["晚上 7 点老地方见？", "没问题，我准时到"],
+    "elements": []
+  },
+  "expect": {
+    "result": "{\"app\":\"微信\",\"bundleId\":\"com.tencent.xinWeChat\",\"lines\":[\"晚上 7 点老地方见？\",\"没问题，我准时到\"],\"elapsedMs\":45}"
+  }
+}

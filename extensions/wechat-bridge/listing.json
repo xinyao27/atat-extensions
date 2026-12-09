@@ -1,0 +1,8 @@
+{
+  "category": "productivity",
+  "keywords": ["wechat", "chat", "reply", "bridge", "smartbar", "messaging"],
+  "releaseNotes": {
+    "en": "Read the active WeChat conversation via AX and Vision OCR, pick from 3 natural replies on SmartBar, or drive WeChat safely from `atat run`.",
+    "zh-hans": "通过 AX 与 Vision OCR 读取当前微信聊天，在 SmartBar 一键挑 3 条自然回复，或用 `atat run` 安全起草回复。"
+  }
+}

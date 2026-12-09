@@ -529,3 +529,33 @@ Before opening the pull request, check `REVIEW_POLICY.md` against the change:
 - Calls that need an entitlement the manifest never declared reject at call time with a message
   naming it — they do not fail at import, so a missing entitlement looks like a runtime error in
   one code path rather than a broken extension.
+
+
+## Building Mac App Bridges & Automations (`ctx.app`, `appScope`, `triggers`)
+
+AtAt extensions can act as both **App Bridges** (operating closed macOS apps with no official API) and **Shortcuts-style Automations** (running automatically on folder, clipboard, app-switch, or schedule triggers).
+
+### 1. Discover the target app first (30 seconds)
+Before writing any bridge code, inspect the real running app on Mac with `atat`:
+
+```sh
+atat app see --app "WeChat" --menu --ocr
+```
+
+Check the returned `bundleId`, `menu` shortcuts (locale-independent!), `elements` (`AXTextArea`, `AXButton`, ...), and `ocr` blocks.
+
+### 2. Declare minimal `entitlements`, `appScope`, and optional `triggers`
+- Declare `"app.read"` for `ctx.app.see(...)`, and `"app.control"` + explicit `"appScope": ["com.tencent.xinWeChat"]` for `ctx.app.do(...)`. The host hard-blocks any cross-app escape outside `appScope`.
+- Put buttons on `"surfaces": ["smartBar"]` for contextual window actions, or `"surfaces": ["automation"]` for headless `atat run` and background triggers.
+- Add `"triggers"` (`folder`, `clipboard`, `appActivated`, `schedule`) to automate repetitive Mac tasks without building a separate workflow DSL. AtAt enforces `depth < 1` anti-loop protection and focus arbitration automatically.
+
+### 3. Follow AtAt's fastest-first & zero-system-dialog bar
+- Prefer Tier 1 silent actions (`menu: "cmd+n"`, `set`, `press`) -> Tier 2 safe draft paste (`paste`, auto-restores user clipboard) -> Tier 3 Vision OCR (`clickText`).
+- **Never** send messages, delete files, or call `osascript display dialog`. Return `JSON.stringify({ choices: [{ title, text }] })` with `"after": "show"` for multi-option pickers so AtAt renders its native Liquid Glass Choice Card.
+
+### 4. Test locally in 1 line (Magpie-style)
+```sh
+pnpm build <id> && pnpm smoke <id> && pnpm verify
+atat run --install ./extensions/<id>
+atat run <id>.<action>
+```

@@ -1,0 +1,8 @@
+{
+  "category": "productivity",
+  "keywords": ["finder", "files", "rename", "folder", "bridge", "smartbar"],
+  "releaseNotes": {
+    "en": "Suggest clean semantic filenames for Finder selections and trigger silent zero-mouse Finder menu commands.",
+    "zh-hans": "为访达选中文件推荐清晰的规范命名，并支持零鼠标移动的静默菜单快捷键操作。"
+  }
+}

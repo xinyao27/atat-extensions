@@ -8,9 +8,21 @@ const IDENTIFIER = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 /// A System Settings pane's bundle identifier, as `systemSettingsLink.pane` carries it.
 const SETTINGS_PANE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-const ENTITLEMENTS = new Set(["network", "secrets", "automation", "agent", "translation", "clipboardRead", "favoritesRead", "capturesRead"]);
-const HOOKS = new Set(["clipboardIngest", "capture", "contextAssembled", "response", "suggestionContext"]);
-const SURFACES = new Set(["selectionBar", "clipboardHistory", "captureQuickAccess"]);
+const ENTITLEMENTS = new Set([
+  "network",
+  "secrets",
+  "automation",
+  "agent",
+  "translation",
+  "clipboardRead",
+  "favoritesRead",
+  "capturesRead",
+  "tasksRead",
+  "app.read",
+  "app.control",
+]);
+const HOOKS = new Set(["clipboardIngest", "capture", "contextAssembled", "response", "suggestionContext", "activityChanged"]);
+const SURFACES = new Set(["selectionBar", "clipboardHistory", "captureQuickAccess", "smartBar", "automation"]);
 const ROUTES = new Set(["paste", "copy", "show", "composer", "none"]);
 // No `heading`: options numerous enough to need grouping are a design mistake, not a
 // formatting problem (decision 52).
@@ -45,8 +57,11 @@ const ACTION_FIELDS = new Set([
   "after",
   "url",
   "view",
+  "script",
   "requiresApp",
 ]);
+const TRIGGER_KINDS = new Set(["folder", "clipboard", "appActivated", "schedule"]);
+const TRIGGER_FIELDS = new Set(["on", "action", "path", "match", "bundleIds", "intervalSeconds"]);
 const HOOK_FIELDS = new Set(["hook", "requirements"]);
 const READ_FIELDS = new Set(["identifier", "paths", "title"]);
 /// Directories the host refuses whatever a extension says it wants them for: the home folder
@@ -63,6 +78,8 @@ const ROOT_FIELDS = new Set([
   "author",
   "entitlements",
   "networkHosts",
+  "appScope",
+  "triggers",
   "hooks",
   "actions",
   "options",
@@ -174,6 +191,8 @@ function requirements(value, field) {
   }
   if (condition.sourceApps !== undefined) uniqueStrings(condition.sourceApps, `${field}.sourceApps`);
   if (condition.excludedApps !== undefined) uniqueStrings(condition.excludedApps, `${field}.excludedApps`);
+  if (condition.fileExtensions !== undefined) uniqueStrings(condition.fileExtensions, `${field}.fileExtensions`);
+  if (condition.urlHosts !== undefined) uniqueStrings(condition.urlHosts, `${field}.urlHosts`);
   if (condition.optionEquals !== undefined) {
     for (const [key, expected] of Object.entries(object(condition.optionEquals, `${field}.optionEquals`))) {
       string(key, `${field}.optionEquals key`);
@@ -261,6 +280,15 @@ function validateManifest(manifest, directoryName) {
   }
   if (entitlements.includes("network") !== (networkHosts.length > 0)) {
     fail(`${identifier}: networkHosts is required exactly with the network entitlement`);
+  }
+  const appScope = uniqueStrings(value.appScope, `${identifier}.appScope`);
+  for (const bundleId of appScope) {
+    if (bundleId.includes(" ") || bundleId.includes("/")) {
+      fail(`${identifier}: invalid appScope bundle identifier ${bundleId}`);
+    }
+  }
+  if (entitlements.includes("app.control") && appScope.length === 0) {
+    fail(`${identifier}: appScope is required when declaring the app.control entitlement`);
   }
 
   const hooks = new Set();
@@ -430,6 +458,36 @@ function validateManifest(manifest, directoryName) {
   }
 
   validateReads(value.reads, identifier);
+
+  for (const [index, entry] of array(value.triggers ?? [], `${identifier}.triggers`).entries()) {
+    const field = `${identifier}.triggers[${index}]`;
+    const trigger = object(entry, field);
+    for (const key of Object.keys(trigger)) {
+      if (!TRIGGER_FIELDS.has(key)) fail(`${identifier}: unsupported trigger field ${key}`);
+    }
+    const kind = string(trigger.on, `${field}.on`);
+    if (!TRIGGER_KINDS.has(kind)) fail(`${identifier}: unsupported trigger kind ${kind}`);
+    const actionName = string(trigger.action, `${field}.action`);
+    if (!actions.has(actionName)) fail(`${identifier}: trigger references undeclared action ${actionName}`);
+    if (kind === "folder") {
+      const folderPath = string(trigger.path, `${field}.path`);
+      if (!folderPath.startsWith("~/") || folderPath.includes("..") || folderPath.includes("*")) {
+        fail(`${field}.path must be a concrete ~/ path without .. or *`);
+      }
+      const lowered = folderPath.toLowerCase().replace(/\/+$/, "");
+      if (REFUSED_READ_PATHS.has(lowered) || REFUSED_READ_TREES.some((root) => lowered === root || lowered.startsWith(`${root}/`))) {
+        fail(`${field}.path is refused by security policy: ${folderPath}`);
+      }
+    } else if (kind === "appActivated") {
+      if (uniqueStrings(trigger.bundleIds, `${field}.bundleIds`).length === 0) {
+        fail(`${field}.bundleIds must name at least one bundle identifier`);
+      }
+    } else if (kind === "schedule") {
+      if (!Number.isInteger(trigger.intervalSeconds) || trigger.intervalSeconds < 60) {
+        fail(`${field}.intervalSeconds must be an integer >= 60`);
+      }
+    }
+  }
 
   const panels = array(value.panels ?? [], `${identifier}.panels`);
   if (panels.length > 1) fail(`${identifier}: API v1 allows one panel`);

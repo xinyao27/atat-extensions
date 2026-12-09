@@ -1,0 +1,8 @@
+{
+  "category": "productivity",
+  "keywords": ["invoice", "receipt", "ocr", "automation", "shortcuts", "downloads"],
+  "releaseNotes": {
+    "en": "Automatically extract date, vendor, and amount from newly downloaded PDFs or captured receipts and save a structured Markdown summary.",
+    "zh-hans": "自动对新下载的发票 PDF 或截图做 OCR 与 AI 抽取，生成结构化 Markdown 归档记录。"
+  }
+}

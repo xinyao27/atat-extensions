@@ -1,0 +1,56 @@
+{
+  "identifier": "invoice-archiver",
+  "name": {
+    "en": "Invoice Archiver",
+    "zh-hans": "发票自动归档"
+  },
+  "description": {
+    "en": "Watches Downloads for new PDF receipts, extracts date, vendor and amount with OCR and your agent, and saves a clean Markdown ledger.",
+    "zh-hans": "自动监听下载目录的新发票 PDF，通过 OCR 与 AI 提取日期、商家和金额，自动归档成清晰的 Markdown 账单。"
+  },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minimumAppVersion": "2.7.0",
+  "author": "@@",
+  "entitlements": [
+    "agent"
+  ],
+  "options": [
+    {
+      "identifier": "archiveFolder",
+      "type": "folder",
+      "label": {
+        "en": "Archive folder",
+        "zh-hans": "归档文件夹"
+      },
+      "description": {
+        "en": "Where structured receipt summaries are written.",
+        "zh-hans": "存放自动提取出来的发票摘要与账单文件。"
+      },
+      "defaultPath": "documents"
+    }
+  ],
+  "actions": [
+    {
+      "identifier": "archive",
+      "title": {
+        "en": "Archive Receipt",
+        "zh-hans": "归档发票"
+      },
+      "icon": "doc.text.magnifyingglass",
+      "surfaces": [
+        "automation",
+        "captureQuickAccess"
+      ],
+      "after": "none"
+    }
+  ],
+  "triggers": [
+    {
+      "on": "folder",
+      "action": "archive",
+      "path": "~/Downloads",
+      "match": "*.pdf"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "identifier": "wechat-bridge",
+  "name": {
+    "en": "WeChat Bridge",
+    "zh-hans": "微信桥"
+  },
+  "description": {
+    "en": "Read the active WeChat chat, generate natural reply choices on SmartBar, and safely draft replies without auto-sending.",
+    "zh-hans": "读取当前微信聊天内容，在 SmartBar 生成自然回复选项，并安全填入输入框草稿（绝不自动发送）。"
+  },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minimumAppVersion": "2.7.0",
+  "author": "@@",
+  "entitlements": [
+    "app.read",
+    "app.control",
+    "agent"
+  ],
+  "appScope": [
+    "com.tencent.xinWeChat"
+  ],
+  "actions": [
+    {
+      "identifier": "smartReply",
+      "title": {
+        "en": "Smart Reply",
+        "zh-hans": "帮我回复"
+      },
+      "icon": "bubble.left.and.text.bubble.right",
+      "surfaces": [
+        "smartBar"
+      ],
+      "requirements": {
+        "sourceApps": [
+          "com.tencent.xinWeChat"
+        ]
+      },
+      "requiresApp": {
+        "name": "WeChat",
+        "bundleIdentifiers": [
+          "com.tencent.xinWeChat"
+        ]
+      },
+      "after": "show"
+    },
+    {
+      "identifier": "readChat",
+      "title": {
+        "en": "Read Current Chat",
+        "zh-hans": "读取当前聊天"
+      },
+      "surfaces": [
+        "automation"
+      ],
+      "requiresApp": {
+        "name": "WeChat",
+        "bundleIdentifiers": [
+          "com.tencent.xinWeChat"
+        ]
+      },
+      "after": "none"
+    },
+    {
+      "identifier": "draftReply",
+      "title": {
+        "en": "Draft Reply",
+        "zh-hans": "填入回复草稿"
+      },
+      "surfaces": [
+        "automation"
+      ],
+      "requiresApp": {
+        "name": "WeChat",
+        "bundleIdentifiers": [
+          "com.tencent.xinWeChat"
+        ]
+      },
+      "after": "none"
+    }
+  ]
+}

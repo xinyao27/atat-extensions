@@ -1,0 +1,17 @@
+{
+  "description": "archive extracts structured receipt fields and writes a Markdown note into the granted folder",
+  "options": {
+    "archiveFolder": "$FOLDER"
+  },
+  "call": {
+    "action": "archive",
+    "input": {
+      "surface": "automation",
+      "text": "Cloudflare Invoice\nDate: 2026-12-09\nTotal: $20.00"
+    }
+  },
+  "agent": "{\"date\":\"2026-12-09\",\"vendor\":\"Cloudflare\",\"amount\":\"$20.00\",\"summary\":\"Workers Pro monthly plan\"}",
+  "expect": {
+    "resultContains": "2026-12-09-cloudflare.md"
+  }
+}

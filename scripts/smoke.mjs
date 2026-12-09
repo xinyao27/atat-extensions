@@ -40,6 +40,9 @@ const ENTITLEMENTS = [
   "clipboardRead",
   "favoritesRead",
   "capturesRead",
+  "tasksRead",
+  "app.read",
+  "app.control",
 ];
 const MAXIMUM_READ_BYTES = 10_000_000;
 const MAXIMUM_STORAGE_BYTES = 5_000_000;
@@ -588,6 +591,50 @@ function makeContext(manifest, scenario, roots, state) {
       },
     },
 
+    app: {
+      async see(opts = {}) {
+        if (!entitlements.has("app.read") && !entitlements.has("app.control")) {
+          throw new Error('app.see needs the "app.read" entitlement');
+        }
+        const scope = Array.isArray(manifest.appScope) ? manifest.appScope : [];
+        if (scope.length > 0 && opts.app && !scope.some((id) => id.toLowerCase() === String(opts.app).toLowerCase())) {
+          throw new Error(`Blocked cross-app access: '${opts.app}' is outside allowed appScope`);
+        }
+        state.appSeen.push(opts);
+        if (scenario.appSee) return structuredClone(scenario.appSee);
+        return {
+          snapshotId: "smoke-snap-1",
+          app: String(opts.app || "TargetApp"),
+          bundleId: String(opts.app || scope[0] || "com.example.app"),
+          pid: 1001,
+          window: { x: 0, y: 0, width: 1200, height: 800 },
+          elapsedMs: 12,
+          textLines: [],
+          elements: [],
+        };
+      },
+      async do(opts = {}) {
+        gate("app.control");
+        const scope = Array.isArray(manifest.appScope) ? manifest.appScope : [];
+        if (scope.length === 0) {
+          throw new Error("app.do requires a non-empty appScope in extension.json");
+        }
+        if (opts.app && !scope.some((id) => id.toLowerCase() === String(opts.app).toLowerCase())) {
+          throw new Error(`Blocked cross-app access: '${opts.app}' is outside allowed appScope`);
+        }
+        state.appActions.push(opts);
+        if (scenario.appDo) return structuredClone(scenario.appDo);
+        return {
+          app: String(opts.app || scope[0]),
+          bundleId: String(opts.app || scope[0]),
+          tier: opts.menu ? "tier1_menu" : opts.paste ? "tier2_input" : "tier1_ax",
+          action: opts.menu ? "menu" : opts.paste ? "paste" : opts.set ? "setValue" : "press",
+          detail: "smoke-ok",
+          elapsedMs: 8,
+        };
+      },
+    },
+
     log(message) {
       state.log.push(String(message));
       process.stdout.write(`    log: ${String(message)}\n`);
@@ -793,6 +840,8 @@ async function runScenario(manifest, definition, scenarioPath) {
     definitions: [],
     favorites: [],
     skills: [],
+    appSeen: [],
+    appActions: [],
     notifications: [],
     copied: [],
     pasted: [],

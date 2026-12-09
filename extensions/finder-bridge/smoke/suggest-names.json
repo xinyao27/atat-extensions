@@ -1,0 +1,15 @@
+{
+  "description": "suggestNames proposes clean filenames for Finder selections",
+  "call": {
+    "action": "suggestNames",
+    "input": {
+      "surface": "smartBar",
+      "sourceBundleID": "com.apple.finder",
+      "filePaths": ["/Users/chen/Desktop/IMG_4921 final (2).PNG"]
+    }
+  },
+  "agent": "IMG_4921 final (2).PNG -> product-shot-02.png",
+  "expect": {
+    "result": "IMG_4921 final (2).PNG -> product-shot-02.png"
+  }
+}

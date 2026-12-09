@@ -1,0 +1,61 @@
+{
+  "identifier": "finder-bridge",
+  "name": {
+    "en": "Finder Bridge",
+    "zh-hans": "访达桥"
+  },
+  "description": {
+    "en": "Summarize selected Finder files, suggest clean names, and trigger silent Finder menu shortcuts from SmartBar or `atat run`.",
+    "zh-hans": "在 SmartBar 或 `atat run` 中总结访达选中文件、生成规范命名建议，或静默触发访达菜单快捷键。"
+  },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minimumAppVersion": "2.7.0",
+  "author": "@@",
+  "entitlements": [
+    "app.read",
+    "app.control",
+    "agent"
+  ],
+  "appScope": [
+    "com.apple.finder"
+  ],
+  "actions": [
+    {
+      "identifier": "suggestNames",
+      "title": {
+        "en": "Suggest Clean Names",
+        "zh-hans": "推荐规范命名"
+      },
+      "icon": "textformat.abc",
+      "surfaces": [
+        "smartBar",
+        "automation"
+      ],
+      "requirements": {
+        "sourceApps": [
+          "com.apple.finder"
+        ]
+      },
+      "after": "show"
+    },
+    {
+      "identifier": "newFolder",
+      "title": {
+        "en": "New Folder",
+        "zh-hans": "新建文件夹"
+      },
+      "icon": "folder.badge.plus",
+      "surfaces": [
+        "smartBar",
+        "automation"
+      ],
+      "requirements": {
+        "sourceApps": [
+          "com.apple.finder"
+        ]
+      },
+      "after": "none"
+    }
+  ]
+}
