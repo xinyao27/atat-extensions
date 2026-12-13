@@ -206,11 +206,13 @@ window.ORB_COVE_DATA = (function () {
     {
       id: "sky_breeze", name: "晴空蓝雾", mult: 2.3,
       hint: "绣球 + 薰衣草 + 铃兰",
+      needs: ["hydrangea", "lavender", "lily"],
       match: function (ids) { return ids.includes("hydrangea") && ids.includes("lavender") && ids.includes("lily"); },
     },
     {
       id: "morning_market", name: "晨光花市", mult: 2.2,
       hint: "郁金香 + 洋甘菊 + 向日葵",
+      needs: ["tulip", "chamomile", "sunflower"],
       match: function (ids) { return ids.includes("tulip") && ids.includes("chamomile") && ids.includes("sunflower"); },
     },
     {
@@ -224,26 +226,31 @@ window.ORB_COVE_DATA = (function () {
     {
       id: "dew_starlight", name: "晨露星光", mult: 2.7,
       hint: "星花 + 薰衣草 + 绣球",
+      needs: ["moonflower", "lavender", "hydrangea"],
       match: function (ids) { return ids.includes("moonflower") && ids.includes("lavender") && ids.includes("hydrangea"); },
     },
     {
       id: "monet_meadow", name: "莫奈花田", mult: 2.25,
       hint: "绣球 + 芍药 + 铃兰",
+      needs: ["hydrangea", "peony", "lily"],
       match: function (ids) { return ids.includes("hydrangea") && ids.includes("peony") && ids.includes("lily"); },
     },
     {
       id: "french_rose", name: "法式绯霞", mult: 2.15,
       hint: "郁金香 + 芍药 + 红山茶",
+      needs: ["tulip", "peony", "camellia"],
       match: function (ids) { return ids.includes("tulip") && ids.includes("peony") && ids.includes("camellia"); },
     },
     {
       id: "sunny_noon", name: "向阳午后", mult: 2.1,
       hint: "向日葵 + 万寿菊 + 洋甘菊",
+      needs: ["sunflower", "marigold", "chamomile"],
       match: function (ids) { return ids.includes("sunflower") && ids.includes("marigold") && ids.includes("chamomile"); },
     },
     {
       id: "kyoto_rain", name: "京都雨后", mult: 2.05,
       hint: "铃兰 + 红山茶 + 洋甘菊",
+      needs: ["lily", "camellia", "chamomile"],
       match: function (ids) { return ids.includes("lily") && ids.includes("camellia") && ids.includes("chamomile"); },
     },
     {
@@ -254,16 +261,19 @@ window.ORB_COVE_DATA = (function () {
     {
       id: "provence_breeze", name: "普罗旺斯微风", mult: 1.95,
       hint: "3 枝以上薰衣草",
+      needs: ["lavender", "lavender", "lavender"],
       match: function (ids) { return ids.filter(function (x) { return x === "lavender"; }).length >= 3; },
     },
     {
       id: "pure_poem", name: "素白诗笺", mult: 2.0,
       hint: "全由铃兰与洋甘菊组成",
+      needs: ["lily", "chamomile", "lily"],
       match: function (ids) { return ids.length >= 3 && ids.every(function (x) { return x === "lily" || x === "chamomile"; }); },
     },
     {
       id: "peach_tea", name: "初夏蜜桃茶", mult: 2.0,
       hint: "芍药 + 万寿菊 + 洋甘菊",
+      needs: ["peony", "marigold", "chamomile"],
       match: function (ids) { return ids.includes("peony") && ids.includes("marigold") && ids.includes("chamomile"); },
     },
   ];
@@ -402,6 +412,11 @@ window.ORB_COVE_DATA = (function () {
 
   const STARTER_SOILS = GARDEN_PRESETS[0].soils;
 
+  function shortFlowerName(fl) {
+    if (!fl) return "";
+    return fl.name.replace(/^(珊瑚|绯霞|京都|小|杏金|晴空|无尽夏|微风|白露|晴露)/, "");
+  }
+
   const ORB_HATS = [
     { id: "none",   name: "原版 ORB", price: 0,   desc: "经典无帽极简造型" },
     { id: "fisher", name: "园艺草帽", price: 90,  desc: "阳光花田标配遮阳草帽" },
@@ -426,6 +441,7 @@ window.ORB_COVE_DATA = (function () {
     WRAP_BY_ID: WRAP_BY_ID,
     BOUQUET_RECIPES: BOUQUET_RECIPES,
     evaluateBouquet: evaluateBouquet,
+    shortFlowerName: shortFlowerName,
     BUILDINGS: BUILDINGS,
     BLDG_BY_ID: BLDG_BY_ID,
     GARDEN_PRESETS: GARDEN_PRESETS,

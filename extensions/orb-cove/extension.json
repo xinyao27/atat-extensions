@@ -14,12 +14,7 @@
   "author": "@@",
   "entitlements": [
     "keyboardPulse",
-    "tasksRead",
-    "network"
-  ],
-  "networkHosts": [
-    "api.open-meteo.com",
-    "geocoding-api.open-meteo.com"
+    "tasksRead"
   ],
   "desktopWidget": {
     "entry": "widget/index.html",
