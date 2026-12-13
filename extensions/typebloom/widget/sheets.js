@@ -142,11 +142,71 @@ window.createBloomSheets = function createBloomSheets(ctx) {
   };
   const HAT_SWATCH = { none: "#2b2f38", fisher: "#e5c884", crown: "#f2c144" };
 
-  // Derived directly from DATA.BOUQUET_RECIPES (single source of truth!)
-  const NEED_RECIPES = DATA.BOUQUET_RECIPES
-    .filter(function (r) { return Array.isArray(r.needs) && r.needs.length >= 3; })
-    .slice()
-    .sort(function (a, b) { return b.mult - a.mult; });
+  // Sorted highest-multiplier first (includes both fixed-needs & color/variety recipes!)
+  const RECIPES_BY_MULT = DATA.BOUQUET_RECIPES.slice().sort(function (a, b) { return b.mult - a.mult; });
+  const NEED_RECIPES = RECIPES_BY_MULT.filter(function (r) { return Array.isArray(r.needs) && r.needs.length >= 3; });
+
+  function pickStemsForRecipe(recipe, basket) {
+    const byFl = {};
+    basket.forEach(function (it) {
+      if (!byFl[it.flowerId]) byFl[it.flowerId] = [];
+      byFl[it.flowerId].push(it);
+    });
+    function take(fid) {
+      const arr = byFl[fid];
+      if (!arr || !arr.length) return null;
+      const idx = arr.findIndex(function (x) { return x.dew; });
+      return arr.splice(idx >= 0 ? idx : 0, 1)[0];
+    }
+
+    if (Array.isArray(recipe.needs) && recipe.needs.length >= 3) {
+      const picked = [];
+      const missingCounts = {};
+      recipe.needs.forEach(function (fid) {
+        const item = take(fid);
+        if (item) picked.push(item.uid);
+        else missingCounts[fid] = (missingCounts[fid] || 0) + 1;
+      });
+      const missingLabels = Object.keys(missingCounts).map(function (fid) {
+        const n = DATA.shortFlowerName(DATA.FLOWER_BY_ID[fid]);
+        return missingCounts[fid] > 1 ? (n + "×" + missingCounts[fid]) : n;
+      });
+      return { picked: picked, complete: missingLabels.length === 0, missingLabels: missingLabels };
+    }
+
+    if (recipe.id === "hokkaido_rainbow") {
+      const reqColors = [
+        { g: "pink",  lbl: "粉花" },
+        { g: "gold",  lbl: "黄花" },
+        { g: "blue",  lbl: "蓝花" },
+        { g: "white", lbl: "白花" },
+      ];
+      const picked = [];
+      const missingLabels = [];
+      reqColors.forEach(function (rc) {
+        let best = null;
+        Object.keys(byFl).forEach(function (fid) {
+          const fl = DATA.FLOWER_BY_ID[fid];
+          if (!fl || fl.colorGroup !== rc.g || !byFl[fid].length) return;
+          if (!best || fl.price > DATA.FLOWER_BY_ID[best].price) best = fid;
+        });
+        if (best) picked.push(take(best).uid);
+        else missingLabels.push(rc.lbl);
+      });
+      return { picked: picked, complete: missingLabels.length === 0, missingLabels: missingLabels };
+    }
+
+    if (recipe.id === "full_garden") {
+      const fids = Object.keys(byFl).filter(function (fid) { return byFl[fid].length > 0; }).sort(function (a, b) {
+        return (DATA.FLOWER_BY_ID[b] ? DATA.FLOWER_BY_ID[b].price : 0) - (DATA.FLOWER_BY_ID[a] ? DATA.FLOWER_BY_ID[a].price : 0);
+      });
+      const picked = fids.slice(0, 5).map(function (fid) { return take(fid).uid; });
+      const miss = Math.max(0, 5 - picked.length);
+      return { picked: picked, complete: miss === 0, missingLabels: miss > 0 ? ["还差 " + miss + " 种不同鲜花"] : [] };
+    }
+
+    return { picked: [], complete: false, missingLabels: [] };
+  }
 
   function findRecipeHint(draftIds, availByFlower) {
     if (!draftIds || draftIds.length === 0 || draftIds.length >= 5) return null;
@@ -159,7 +219,6 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         const r = DATA.BOUQUET_RECIPES[i];
         if (r.match(testIds)) {
           if (!best || r.mult > best.recipe.mult) best = { recipe: r, needFlowerId: fid };
-          break;
         }
       }
     });
@@ -170,11 +229,19 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       for (let i = 0; i < NEED_RECIPES.length; i++) {
         const r = NEED_RECIPES[i];
         if (r.needs.indexOf(f0) < 0) continue;
-        for (let j = 0; j < r.needs.length; j++) {
-          const cand = r.needs[j];
-          if (cand !== f0 && availByFlower[cand] && availByFlower[cand].length) {
-            return { recipe: r, needFlowerId: cand, twoAway: true };
-          }
+        // Require ALL remaining stems in r.needs to be currently available (no broken promises!)
+        const remCounts = {};
+        let removedOne = false;
+        r.needs.forEach(function (fid) {
+          if (!removedOne && fid === f0) { removedOne = true; return; }
+          remCounts[fid] = (remCounts[fid] || 0) + 1;
+        });
+        const remKeys = Object.keys(remCounts);
+        const allReady = remKeys.length > 0 && remKeys.every(function (fid) {
+          return availByFlower[fid] && availByFlower[fid].length >= remCounts[fid];
+        });
+        if (allReady) {
+          return { recipe: r, needFlowerId: remKeys[0], twoAway: true };
         }
       }
     }
@@ -184,38 +251,30 @@ window.createBloomSheets = function createBloomSheets(ctx) {
   function autoPickBestBouquet() {
     const state = ctx.getState();
     if (state.basket.length < 3) return null;
-    const byFl = {};
-    state.basket.forEach(function (it) {
-      if (!byFl[it.flowerId]) byFl[it.flowerId] = [];
-      byFl[it.flowerId].push(it);
-    });
-    function take(fid) {
-      const arr = byFl[fid];
-      if (!arr || !arr.length) return null;
-      const idx = arr.findIndex(function (x) { return x.dew; });
-      return arr.splice(idx >= 0 ? idx : 0, 1)[0];
-    }
+    const byUid = {};
+    state.basket.forEach(function (it) { byUid[it.uid] = it; });
 
-    for (let i = 0; i < NEED_RECIPES.length; i++) {
-      const r = NEED_RECIPES[i];
-      const counts = {};
-      r.needs.forEach(function (id) { counts[id] = (counts[id] || 0) + 1; });
-      const canBuild = Object.keys(counts).every(function (id) {
-        return byFl[id] && byFl[id].length >= counts[id];
-      });
-      if (!canBuild) continue;
-      const res = r.needs.map(function (id) { return take(id).uid; });
-      const extra = state.basket.find(function (it) {
-        return res.indexOf(it.uid) < 0 && r.needs.indexOf(it.flowerId) < 0;
-      });
-      if (extra) res.push(extra.uid);
+    for (let i = 0; i < RECIPES_BY_MULT.length; i++) {
+      const r = RECIPES_BY_MULT[i];
+      const attempt = pickStemsForRecipe(r, state.basket);
+      if (!attempt.complete) continue;
+      const res = attempt.picked.slice();
+      if (res.length < 4) {
+        const baseEval = DATA.evaluateBouquet(res.map(function (u) { return byUid[u]; }), "kraft");
+        const extra = state.basket.find(function (it) {
+          if (res.indexOf(it.uid) >= 0) return false;
+          const testEval = DATA.evaluateBouquet(res.concat([it.uid]).map(function (u) { return byUid[u]; }), "kraft");
+          return testEval && baseEval && testEval.isRecipe && testEval.mult >= baseEval.mult;
+        });
+        if (extra) res.push(extra.uid);
+      }
       return res;
     }
 
     const seen = new Set();
     const picked = [];
     state.basket.forEach(function (it) {
-      if (picked.length < 4 && !seen.has(it.flowerId)) { seen.add(it.flowerId); picked.push(it.uid); }
+      if (picked.length < 5 && !seen.has(it.flowerId)) { seen.add(it.flowerId); picked.push(it.uid); }
     });
     state.basket.forEach(function (it) {
       if (picked.length < 3 && picked.indexOf(it.uid) < 0) picked.push(it.uid);
@@ -412,10 +471,11 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         });
 
         if (evalRes) {
+          const bonusPct = Math.round((wrap.bonus - 1) * 100);
           nameWrapEl.innerHTML =
             '<span class="bq-title">' + evalRes.name + '</span>' +
             (evalRes.isRecipe ? '<span class="atat-tag accent">×' + evalRes.mult + '</span>' : '') +
-            (!wrapOwned ? '<span class="atat-tag gold">试看 ' + wrap.shortName + '</span>' : '');
+            (!wrapOwned ? '<span class="atat-tag gold">试看 +' + bonusPct + '% · 可售 ' + finalPrice + '金</span>' : '');
         } else if (hint && hint.needFlowerId) {
           const nf = DATA.FLOWER_BY_ID[hint.needFlowerId];
           nameWrapEl.innerHTML = '<span class="bq-compass">' + (hint.twoAway ? '加 ' : '差 1 枝 ') + DATA.shortFlowerName(nf) + ' → ' + hint.recipe.name + ' ×' + hint.recipe.mult + '</span>';
@@ -449,17 +509,37 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         });
 
         btnClear.disabled = draftStems.length === 0 || bqBusy;
+        const looseSum = st.basket.reduce(function (acc, it) {
+          const fl = DATA.FLOWER_BY_ID[it.flowerId];
+          return acc + (fl ? Math.round(fl.price * (it.dew ? 2.1 : 1.0)) : 0);
+        }, 0);
         btnLoose.disabled = st.basket.length === 0 || bqBusy;
+        btnLoose.title = st.basket.length ? ("散售全部 " + st.basket.length + " 枝花（+" + looseSum + "金，低于扎花束倍率）") : "花篮为空";
+        if (!looseArmed) {
+          btnLoose.classList.remove("armed-danger");
+          btnLoose.textContent = "散售";
+        }
         btnAuto.disabled = st.basket.length < 3 || bqBusy;
         if (!wrapOwned) {
           btnSell.disabled = bqBusy;
           btnSell.textContent = "解锁" + wrap.shortName + " · " + wrap.price + "金";
+          btnSell.title = evalRes ? ("解锁后此束可售 +" + finalPrice + "金（包装加成 +" + Math.round((wrap.bonus - 1) * 100) + "%）") : (wrap.name + " · +" + Math.round((wrap.bonus - 1) * 100) + "%");
           btnSave.disabled = true;
         } else {
           btnSell.disabled = !evalRes || bqBusy;
           btnSell.textContent = evalRes ? ("扎束售出 +" + finalPrice + "金") : ("再选 " + (3 - draftStems.length) + " 枝");
+          btnSell.title = "";
           btnSave.disabled = !evalRes || bqBusy;
         }
+      }
+
+      let looseArmed = false;
+      let looseArmTimer = null;
+      function disarmLoose() {
+        looseArmed = false;
+        if (looseArmTimer) { clearTimeout(looseArmTimer); looseArmTimer = null; }
+        btnLoose.classList.remove("armed-danger");
+        btnLoose.textContent = "散售";
       }
 
       function runCinchAndConsume(mode) {
@@ -513,10 +593,12 @@ window.createBloomSheets = function createBloomSheets(ctx) {
             if (st.gallery.length > 24) st.gallery.pop();
             ctx.world.celebrateBouquet("收藏 · " + evalRes.name);
             ctx.showToast("已收藏「" + evalRes.name + "」");
-            setTabs([
-              { id: "compose", label: "扎花束" },
-              { id: "gallery", label: "展柜 " + st.gallery.length },
-            ]);
+            if (activeSheet === "bouquet") {
+              setTabs([
+                { id: "compose", label: "扎花束" },
+                { id: "gallery", label: "展柜 " + st.gallery.length },
+              ]);
+            }
           }
           bouquetDraftUids = [];
           bqBusy = false;
@@ -526,15 +608,17 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         }, 420);
       }
 
-      btnSell.onclick = function () { runCinchAndConsume("sell"); };
-      btnSave.onclick = function () { runCinchAndConsume("save"); };
+      btnSell.onclick = function () { disarmLoose(); runCinchAndConsume("sell"); };
+      btnSave.onclick = function () { disarmLoose(); runCinchAndConsume("save"); };
       btnClear.onclick = function () {
+        disarmLoose();
         if (bqBusy || !bouquetDraftUids.length) return;
         bouquetDraftUids = [];
         ctx.playSfx("ui");
         refreshWorkbench();
       };
       btnAuto.onclick = function () {
+        disarmLoose();
         if (bqBusy) return;
         const picked = autoPickBestBouquet();
         if (!picked) { ctx.showToast("至少需要 3 枝花"); return; }
@@ -550,12 +634,22 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           const fl = DATA.FLOWER_BY_ID[it.flowerId];
           return acc + (fl ? Math.round(fl.price * (it.dew ? 2.1 : 1.0)) : 0);
         }, 0);
+        if (!looseArmed) {
+          looseArmed = true;
+          btnLoose.classList.add("armed-danger");
+          btnLoose.textContent = "确认散售 +" + sum + "金";
+          ctx.playSfx("ui");
+          if (looseArmTimer) clearTimeout(looseArmTimer);
+          looseArmTimer = setTimeout(disarmLoose, 3200);
+          return;
+        }
+        disarmLoose();
         st.coins += sum;
         st.basket = [];
         bouquetDraftUids = [];
         ctx.flyCoinsToHud(5);
         ctx.playSfx("bouquet");
-        ctx.showToast("散售 +" + sum + "金");
+        ctx.showToast("散售全部花篮 +" + sum + "金");
         ctx.updateHud(); ctx.scheduleSave(); refreshWorkbench();
       };
 
@@ -628,7 +722,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           '<div class="kf-card-sub">' + (s.shortHint || "") + '</div>' +
           (prog.unlocked
             ? '<span class="kf-card-price primary">' + price + '金</span>'
-            : '<span class="shop-lock-pill">' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>');
+            : '<span class="shop-lock-pill">' + price + '金 · ' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>');
 
         card.onclick = function () {
           if (!prog.unlocked) return;
@@ -688,7 +782,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         ? (b.name + "：" + b.desc)
         : (b.name + "：需累计" + prog.label + " " + prog.target + "（当前 " + prog.cur + "/" + prog.target + "）");
       let pillHtml = "";
-      if (!prog.unlocked) pillHtml = '<span class="shop-lock-pill">' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>';
+      if (!prog.unlocked) pillHtml = '<span class="shop-lock-pill">' + b.price + '金 · ' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>';
       else if (inv > 0) pillHtml = '<span class="kf-card-price primary">摆放 (' + inv + ')</span>';
       else if (maxed) pillHtml = '<span class="kf-card-price">已满</span>';
       else pillHtml = '<span class="kf-card-price primary">' + b.price + '金</span>';
@@ -815,23 +909,18 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           '</div>' +
           '<span class="atat-tag' + (cnt > 0 ? ' accent' : '') + '">' + (cnt > 0 ? ('✓ ×' + r.mult) : ('×' + r.mult)) + '</span>';
         card.onclick = function () {
-          if (r.needs) {
-            const pool = state.basket.slice();
-            const picked = [], missing = [];
-            r.needs.forEach(function (fid) {
-              let idx = pool.findIndex(function (x) { return x.flowerId === fid && x.dew; });
-              if (idx < 0) idx = pool.findIndex(function (x) { return x.flowerId === fid; });
-              if (idx >= 0) picked.push(pool.splice(idx, 1)[0].uid);
-              else missing.push(DATA.shortFlowerName(DATA.FLOWER_BY_ID[fid]));
-            });
-            if (picked.length > 0) {
-              bouquetDraftUids = picked;
-              lastAddedStemUid = picked[picked.length - 1];
-              open("bouquet", "compose");
-              if (missing.length > 0) ctx.showToast("已填入 " + picked.length + " 枝，还缺 " + missing.join("、"));
-              return;
+          const attempt = pickStemsForRecipe(r, state.basket);
+          if (attempt.picked.length > 0) {
+            bouquetDraftUids = attempt.picked;
+            lastAddedStemUid = attempt.picked[attempt.picked.length - 1];
+            open("bouquet", "compose");
+            if (!attempt.complete && attempt.missingLabels.length > 0) {
+              ctx.showToast("已填入 " + attempt.picked.length + " 枝，还缺 " + attempt.missingLabels.join("、"));
             }
-            ctx.showToast("花篮还缺 " + missing.join("、"));
+            return;
+          }
+          if (attempt.missingLabels.length > 0) {
+            ctx.showToast("花篮还缺 " + attempt.missingLabels.join("、"));
             return;
           }
           open("bouquet", "compose");

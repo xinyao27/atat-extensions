@@ -150,19 +150,20 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     miniGroup.add(c);
   });
 
-  // ── 4) Botanical Soil Materials (Wild Grass Shades + Fresh Tilled Loam + Buyable Flower Soils) ──
+  // ── 4) Botanical Soil Materials (Wild Grass Shades + Half-Tilled + Fresh Loam + Buyable Flower Soils) ──
   const SOIL_STYLE = {
-    grass:  { morning: 0x9ac074, golden: 0xa7c270, water: false, rough: 0.90, bump: 0.012 },
-    grassL: { morning: 0xa5ca7e, golden: 0xb1ca7a, water: false, rough: 0.90, bump: 0.012 },
-    grassD: { morning: 0x8db468, golden: 0x9bb666, water: false, rough: 0.91, bump: 0.012 },
-    loam:   { morning: 0xd8b288, golden: 0xe0b282, water: false, rough: 0.85, bump: 0.012 },
-    rose:   { morning: 0xdfb4a4, golden: 0xe6af94, water: false, rough: 0.84, bump: 0.008 },
-    honey:  { morning: 0xe8daae, golden: 0xf0d49a, water: false, rough: 0.84, bump: 0.008 },
-    indigo: { morning: 0xb6cee0, golden: 0xbeccd8, water: false, rough: 0.84, bump: 0.008 },
-    ivory:  { morning: 0xa4c486, golden: 0xb2c882, water: false, rough: 0.86, bump: 0.010 },
-    star:   { morning: 0xa2cedc, golden: 0xaccfd6, water: false, rough: 0.82, bump: 0.008 },
-    path:   { morning: 0x94b670, golden: 0xa2ba70, water: false, rough: 0.88, bump: 0.010 },
-    pond:   { morning: 0x6cb2cd, golden: 0x76b4c4, water: true, opacity: 0.88, bedM: 0x487a92, bedG: 0x527d8e, emitM: 0xeef9ff, emitG: 0xfff3d8, emitStrM: 0.28, emitStrG: 0.25 },
+    grass:   { morning: 0x9ac074, golden: 0xa7c270, water: false, rough: 0.90, bump: 0.012 },
+    grassL:  { morning: 0xa5ca7e, golden: 0xb1ca7a, water: false, rough: 0.90, bump: 0.012 },
+    grassD:  { morning: 0x8db468, golden: 0x9bb666, water: false, rough: 0.91, bump: 0.012 },
+    grassT:  { morning: 0xb7ba80, golden: 0xc2b87a, water: false, rough: 0.87, bump: 0.014 },
+    loam:    { morning: 0xd8b288, golden: 0xe0b282, water: false, rough: 0.85, bump: 0.012 },
+    rose:    { morning: 0xdfb4a4, golden: 0xe6af94, water: false, rough: 0.84, bump: 0.008 },
+    honey:   { morning: 0xe8daae, golden: 0xf0d49a, water: false, rough: 0.84, bump: 0.008 },
+    indigo:  { morning: 0xb6cee0, golden: 0xbeccd8, water: false, rough: 0.84, bump: 0.008 },
+    ivory:   { morning: 0xc8d8b6, golden: 0xd4d8ae, water: false, rough: 0.85, bump: 0.009 },
+    star:    { morning: 0xa6c4e6, golden: 0xb2c8e0, water: false, rough: 0.82, bump: 0.008 },
+    path:    { morning: 0x94b670, golden: 0xa2ba70, water: false, rough: 0.88, bump: 0.010 },
+    pond:    { morning: 0x6cb2cd, golden: 0x76b4c4, water: true, opacity: 0.88, bedM: 0x487a92, bedG: 0x527d8e, emitM: 0xeef9ff, emitG: 0xfff3d8, emitStrM: 0.28, emitStrG: 0.25 },
   };
 
   function getGrassMatKey(k) {
@@ -637,11 +638,25 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     }
   }
 
+  const activePops = [];
   function popHtmlText(text, worldPos, color) {
     if (!fxLayer) return;
     const p = worldPos.clone().project(camera);
     const px = Math.max(64, Math.min(viewW - 64, Math.round((p.x * 0.5 + 0.5) * viewW)));
-    const py = Math.max(44, Math.min(viewH - 36, Math.round((-p.y * 0.5 + 0.5) * viewH)));
+    let py = Math.max(44, Math.min(viewH - 36, Math.round((-p.y * 0.5 + 0.5) * viewH)));
+    const now = performance.now();
+    for (let i = activePops.length - 1; i >= 0; i--) {
+      if (now - activePops[i].t > 950) activePops.splice(i, 1);
+    }
+    for (let tries = 0; tries < 4; tries++) {
+      const clash = activePops.some(function (ap) {
+        return Math.abs(ap.x - px) < 118 && Math.abs(ap.y - py) < 24;
+      });
+      if (!clash) break;
+      py = Math.max(26, py - 24);
+    }
+    const rec = { x: px, y: py, t: now };
+    activePops.push(rec);
     const el = document.createElement("div");
     el.className = "fx-float-text";
     el.textContent = text;
@@ -770,11 +785,11 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (!kn) return;
       const sid = getKeySoilId(k.id);
       const sdef = DATA.SOILS[sid] || DATA.SOILS.grass;
-      const matKey = sid === "grass" ? getGrassMatKey(k) : sid;
-      const st = SOIL_STYLE[matKey] || SOIL_STYLE.grass;
       const bldgId = getKeyBuildingId(k.id);
       const plot = getPlotState(k.id);
       const tillStep = (sid === "grass" && stateRef && stateRef.tillHits && stateRef.tillHits[k.id]) || 0;
+      const matKey = sid === "grass" ? (tillStep > 0 ? "grassT" : getGrassMatKey(k)) : sid;
+      const st = SOIL_STYLE[matKey] || SOIL_STYLE.grass;
 
       // 1) Soil bed + stepping stones / lotus / wild meadow tuft decor
       if (kn.curSoil !== sid) {
@@ -878,11 +893,24 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
           loadGlb("assets/models3d/garden/" + bdef.model).then(function (bg) {
             if (!bg || kn.curBuilding !== bldgId) return;
             const c = bg.clone(true);
-            c.scale.setScalar(bldgId === "greenhouse" ? 0.96 : (bldgId === "arch" ? 1.04 : 0.92));
+            // Visually distinguish compact warm-cedar mini greenhouse building from the permanent blue-slate Codex landmark
+            c.scale.setScalar(bldgId === "greenhouse" ? 0.78 : (bldgId === "arch" ? 1.04 : 0.92));
             c.position.set(0, 0, -0.02);
             enableShadows(c, true, true);
             c.traverse(function (o) {
-              if (o.isMesh) { o.userData.hitKind = "key"; o.userData.keyId = k.id; }
+              if (o.isMesh) {
+                o.userData.hitKind = "key"; o.userData.keyId = k.id;
+                if (bldgId === "greenhouse" && o.material) {
+                  const nm = o.material.clone();
+                  const mn = (nm.name || o.name || "").toLowerCase();
+                  if (mn.indexOf("glass") >= 0 || nm.transparent || nm.opacity < 0.95) {
+                    nm.color.setHex(0xfff1c8);
+                  } else {
+                    nm.color.setHex(0xcf9b6c);
+                  }
+                  o.material = nm;
+                }
+              }
             });
             kn.bldgMount.add(c);
             if (bldgId === "sprinkler") sprinklerPivots.push(c);
@@ -891,13 +919,11 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
       kn.bldgMount.visible = !heatmapMode;
 
-      // 4) Multi-cluster 3D flowers (plus half-tilled earth mound on 1st grass press!)
+      // 4) Multi-cluster 3D flowers (half-tilled grass shifts bed to warm turned earth-moss `grassT` cleanly!)
       let wantPlantGlb = "";
       let budTint = sdef.budColor || 0xe8d8c8;
       let wantDew = false;
-      if (!heatmapMode && !bldgId && sid === "grass" && tillStep > 0) {
-        wantPlantGlb = "assets/models3d/garden/stage_seed.glb";
-      } else if (!heatmapMode && sdef.plantable && !bldgId && plot) {
+      if (!heatmapMode && sdef.plantable && !bldgId && plot) {
         const stg = plot.stage || 0;
         const fl = DATA.FLOWER_BY_ID[plot.flowerId];
         if (stg <= 0) wantPlantGlb = "assets/models3d/garden/stage_seed.glb";
@@ -1195,14 +1221,23 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     if (windmillSails) windmillSails.rotation.z -= dt * 0.92;
 
     const basketReady = !!(stateRef && stateRef.basket && stateRef.basket.length >= 3);
+    const shopReady = !!(stateRef && (stateRef.totalBouquets || 0) >= 1 && (stateRef.coins || 0) >= 50 &&
+      Object.values(stateRef.tileBought || {}).reduce(function (a, b) { return a + (b || 0); }, 0) === 0);
+    const editReady = !!(stateRef &&
+      Object.values(stateRef.tileInventory || {}).reduce(function (a, b) { return a + (b || 0); }, 0) > 0);
     for (let li = 0; li < landmarkNodes.length; li++) {
       const lm = landmarkNodes[li];
       const isHov = hoveredLandmark === lm.kind && !paintMode && !heatmapMode;
-      const readyPulse = (lm.kind === "bouquet" && basketReady && !paintMode && !heatmapMode) ? (1 + Math.sin(simTime * 3.0) * 0.032) : 1.0;
+      const shouldPulse = !paintMode && !heatmapMode && (
+        (lm.kind === "bouquet" && basketReady) ||
+        (lm.kind === "shop" && shopReady) ||
+        (lm.kind === "edit" && editReady)
+      );
+      const readyPulse = shouldPulse ? (1 + Math.sin(simTime * 3.0) * 0.036) : 1.0;
       const tgtScale = lm.baseScale * (isHov ? 1.10 : readyPulse);
       lm.curScale += (tgtScale - lm.curScale) * Math.min(1, dt * 12);
       lm.node.scale.setScalar(lm.curScale);
-      const bobY = (lm.kind === "bouquet" && basketReady && !paintMode && !heatmapMode) ? Math.max(0, Math.sin(simTime * 3.0)) * 0.025 : 0;
+      const bobY = shouldPulse ? Math.max(0, Math.sin(simTime * 3.0)) * 0.028 : 0;
       lm.node.position.y = lm.baseY + (isHov ? 0.035 : bobY);
     }
 
@@ -1470,7 +1505,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (isMini) return;
       const kn = keyNodes[kid];
       if (!kn) return;
-      spawnMotes3d(kn.wx, 0.50, kn.wz, 3, 0xd8b88c);
+      spawnMotes3d(kn.wx, 0.52, kn.wz, 4, 0xd8b88c);
+      popHtmlText("翻土 1/2", new THREE.Vector3(kn.wx, 0.96, kn.wz), "#f2e6c8");
     },
     celebrateTill: function (kid, label) {
       heroOrb.hop(1.35);

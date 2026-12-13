@@ -155,8 +155,8 @@ window.ORB_COVE_DATA = (function () {
     },
     ivory: {
       id: "ivory", name: "白花土", shortName: "白花土", family: "素白清雅", colorGroup: "white",
-      swatch: "#a1c482", budColor: 0xf8f5eb,
-      morningColor: 0xa6c586, goldenColor: 0xb4c982,
+      swatch: "#efeae0", budColor: 0xf8f5eb,
+      morningColor: 0xc6d6b4, goldenColor: 0xd4d8ae,
       plantable: true, buyable: true, basePrice: 65, priceStep: 12,
       unlock: { kind: "harvests", target: 8, label: "采花" },
       shortHint: "白露铃兰",
@@ -172,9 +172,9 @@ window.ORB_COVE_DATA = (function () {
       desc: "清澈浮莲小水池，让相邻花田生长加速",
     },
     star: {
-      id: "star", name: "晨露星花土", shortName: "星花土", family: "晶莹星花", colorGroup: "star",
-      swatch: "#7ccde6", budColor: 0xbde8ff,
-      morningColor: 0xa2d0de, goldenColor: 0xaecfd8,
+      id: "star", name: "星露花土", shortName: "星花土", family: "晶莹星花", colorGroup: "star",
+      swatch: "#9bb8f4", budColor: 0xbde8ff,
+      morningColor: 0xa6c4e6, goldenColor: 0xb2c8e0,
       plantable: true, buyable: true, basePrice: 180, priceStep: 35,
       unlock: { kind: "bouquets", target: 3, label: "花束" },
       shortHint: "珍稀晴露星花",
@@ -200,12 +200,12 @@ window.ORB_COVE_DATA = (function () {
     { id: "marigold",   name: "杏金万寿菊", soil: "honey",  colorGroup: "gold",  role: "filler", rarity: 2, price: 20, hits: 5, model: "flower_marigold.glb",   sprite: "assets/garden_ui/fl_marigold.png",   hex: "#f2a73b", note: "毛茸茸的暖橘花球，把太阳收进花田" },
     { id: "sunflower",  name: "晴空向日葵", soil: "honey",  colorGroup: "gold",  role: "focal",  rarity: 3, price: 30, hits: 6, model: "flower_sunflower.glb",  sprite: "assets/garden_ui/fl_sunflower.png",  hex: "#e8b93a", note: "挺拔耀眼的明黄花盘，朝你敲键的方向偏头" },
 
-    { id: "hydrangea",  name: "无尽夏绣球", soil: "indigo", colorGroup: "blue",  role: "focal",  rarity: 2, price: 24, hits: 5, model: "flower_hydrangea.glb",  sprite: "assets/garden_ui/fl_hydrangea.png",  hex: "#7fb4e8", note: "莫奈花田的灵魂，晴空下泛着天青雾蓝" },
+    { id: "hydrangea",  name: "无尽夏绣球", soil: "indigo", colorGroup: "blue",  role: "focal",  rarity: 2, price: 24, hits: 5, model: "flower_hydrangea.glb",  sprite: "assets/garden_ui/fl_hydrangea.png",  hex: "#7fb4e8", note: "晴空下泛着天青雾蓝，莫奈花束的灵魂" },
     { id: "lavender",   name: "微风薰衣草", soil: "indigo", colorGroup: "blue",  role: "line",   rarity: 1, price: 16, hits: 4, model: "flower_lavender.glb",   sprite: "assets/garden_ui/fl_lavender.png",   hex: "#9380d1", note: "随风轻晃的紫穗，自带田园松弛感" },
 
     { id: "lily",       name: "白露铃兰",   soil: "ivory",  colorGroup: "white", role: "line",   rarity: 2, price: 22, hits: 5, model: "flower_lily.glb",       sprite: "assets/garden_ui/fl_lily.png",       hex: "#f2efe6", note: "垂挂着一串珍珠小白铃，清雅耐看" },
 
-    { id: "moonflower", name: "晴露星花",   soil: "star",   colorGroup: "star",  role: "filler", rarity: 4, price: 46, hits: 6, model: "flower_moonflower.glb", sprite: "assets/garden_ui/fl_moonflower.png", hex: "#9cd8ff", note: "晨露花土里绽放的晶莹星芒花，自带清透珠光" },
+    { id: "moonflower", name: "晴露星花",   soil: "star",   colorGroup: "star",  role: "filler", rarity: 4, price: 46, hits: 6, model: "flower_moonflower.glb", sprite: "assets/garden_ui/fl_moonflower.png", hex: "#9cd8ff", note: "星露花土里绽放的晶莹星芒花，自带清透珠光" },
   ];
 
   const FLOWER_BY_ID = {};
@@ -295,7 +295,10 @@ window.ORB_COVE_DATA = (function () {
       id: "pure_poem", name: "素白诗笺", mult: 2.0,
       hint: "全由铃兰与洋甘菊组成",
       needs: ["lily", "chamomile", "lily"],
-      match: function (ids) { return ids.length >= 3 && ids.every(function (x) { return x === "lily" || x === "chamomile"; }); },
+      match: function (ids) {
+        return ids.length >= 3 && ids.includes("lily") && ids.includes("chamomile") &&
+          ids.every(function (x) { return x === "lily" || x === "chamomile"; });
+      },
     },
     {
       id: "peach_tea", name: "初夏蜜桃茶", mult: 2.0,
@@ -309,9 +312,11 @@ window.ORB_COVE_DATA = (function () {
     if (!stems || stems.length < 3) return null;
     const ids = stems.map(function (s) { return s.flowerId; });
     const wrap = WRAP_BY_ID[wrapId] || WRAPS[0];
+    // Always pick the matching signature recipe with the HIGHEST multiplier!
     let recipe = null;
     for (let i = 0; i < BOUQUET_RECIPES.length; i++) {
-      if (BOUQUET_RECIPES[i].match(ids)) { recipe = BOUQUET_RECIPES[i]; break; }
+      const cand = BOUQUET_RECIPES[i];
+      if (cand.match(ids) && (!recipe || cand.mult > recipe.mult)) recipe = cand;
     }
     const baseSum = stems.reduce(function (acc, s) {
       const fl = FLOWER_BY_ID[s.flowerId];

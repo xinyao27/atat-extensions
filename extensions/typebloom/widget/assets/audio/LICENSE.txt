@@ -1,5 +1,5 @@
-All micro-SFX (`zen_*.m4a`) are mastered from the uisfx zen pack by Romain Simon:
+Micro-SFX (`sfx_key_*.m4a`, `sfx_bloom_*.m4a`, `sfx_bouquet.m4a`, `sfx_recipe.m4a`, `sfx_plant.m4a`, `sfx_ai_water.m4a`, `sfx_ui.m4a`) are mastered from the uisfx zen pack by Romain Simon:
 https://github.com/romainsimon/uisfx
 Dedicated to the public domain under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 
-`bgm_day.m4a` is original studio audio generated via AtAt (`atat music`).
+`bgm_morning.m4a` and `amb_morning.m4a` are original studio audio tracks generated via AtAt (`atat music` / `atat sfx`).

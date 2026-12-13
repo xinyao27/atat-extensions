@@ -41,6 +41,7 @@
   const btnWelcomeStart = $("btn-welcome-start");
   const onboardPill = $("onboard-pill");
   const onboardText = $("onboard-text");
+  const btnOnboardAction = $("btn-onboard-action");
   const btnOnboardSkip = $("btn-onboard-skip");
   const miniControls = $("mini-controls");
   const btnMiniExpand = $("btn-mini-expand");
@@ -99,31 +100,94 @@
       miniMode: false,
       onboardStep: "hello",
       helloIdx: 0,
+      guideDismissed: false,
       audio: { muted: false, music: 0.0, ambience: 0.22, sfx: 0.45, keyTap: 0.0 },
       curWidth: FULL_W,
     };
   }
 
+  function isPlainObj(v) {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+  function safeNum(v, fallback, minVal) {
+    const n = (typeof v === "number" && isFinite(v)) ? v : fallback;
+    return minVal != null ? Math.max(minVal, n) : n;
+  }
+
   function mergeSavedState(saved) {
     const base = defaultState();
-    if (!saved || typeof saved !== "object") return base;
-    const st = Object.assign(base, saved);
-    st.soils = Object.assign({}, base.soils, saved.soils || {});
-    st.tillHits = Object.assign({}, saved.tillHits || {});
-    st.plots = Object.assign({}, saved.plots || {});
-    st.buildings = Object.assign({}, saved.buildings || {});
-    st.tileInventory = Object.assign({}, saved.tileInventory || {});
-    st.tileBought = Object.assign({}, saved.tileBought || {});
-    st.bldgInventory = Object.assign({}, saved.bldgInventory || {});
-    st.unlockedWraps = Object.assign({}, base.unlockedWraps, saved.unlockedWraps || {});
-    st.ownedHats = Object.assign({}, base.ownedHats, saved.ownedHats || {});
-    st.audio = Object.assign({}, base.audio, saved.audio || {});
-    st.codexFlowers = Object.assign({}, saved.codexFlowers || {});
-    st.codexRecipes = Object.assign({}, saved.codexRecipes || {});
-    st.keyPresses = Object.assign({}, saved.keyPresses || {});
-    st.basket = Array.isArray(saved.basket) ? saved.basket : [];
-    st.gallery = Array.isArray(saved.gallery) ? saved.gallery : [];
-    if (!st.onboardStep) st.onboardStep = "done";
+    if (!isPlainObj(saved)) return base;
+    const st = Object.assign({}, base);
+
+    st.coins = safeNum(saved.coins, base.coins, 0);
+    st.totalKeyPresses = safeNum(saved.totalKeyPresses, base.totalKeyPresses, 0);
+    st.dailyKeyPresses = safeNum(saved.dailyKeyPresses, base.dailyKeyPresses, 0);
+    st.todayDate = typeof saved.todayDate === "string" ? saved.todayDate : base.todayDate;
+    st.totalHarvests = safeNum(saved.totalHarvests, base.totalHarvests, 0);
+    st.totalBouquets = safeNum(saved.totalBouquets, base.totalBouquets, 0);
+    st.maxKeyHeat = safeNum(saved.maxKeyHeat, base.maxKeyHeat, 1);
+    st.fertilizer = safeNum(saved.fertilizer, base.fertilizer, 0);
+    st.agentRunsToday = safeNum(saved.agentRunsToday, base.agentRunsToday, 0);
+    st.totalAgentRuns = safeNum(saved.totalAgentRuns, base.totalAgentRuns, 0);
+    st.fertBoostUntil = safeNum(saved.fertBoostUntil, base.fertBoostUntil, 0);
+    st.sunMood = saved.sunMood === "golden" ? "golden" : "morning";
+    st.alwaysOnTop = typeof saved.alwaysOnTop === "boolean" ? saved.alwaysOnTop : base.alwaysOnTop;
+    st.wheelZoom = typeof saved.wheelZoom === "boolean" ? saved.wheelZoom : base.wheelZoom;
+    st.showClouds = typeof saved.showClouds === "boolean" ? saved.showClouds : base.showClouds;
+    st.detailMode = typeof saved.detailMode === "boolean" ? saved.detailMode : base.detailMode;
+    st.miniMode = typeof saved.miniMode === "boolean" ? saved.miniMode : base.miniMode;
+    st.guideDismissed = typeof saved.guideDismissed === "boolean" ? saved.guideDismissed : false;
+    st.curWidth = safeNum(saved.curWidth, base.curWidth, 620);
+    st.selectedWrap = (typeof saved.selectedWrap === "string" && DATA.WRAP_BY_ID[saved.selectedWrap]) ? saved.selectedWrap : base.selectedWrap;
+    st.equippedHat = typeof saved.equippedHat === "string" ? saved.equippedHat : base.equippedHat;
+
+    if (typeof saved.onboardStep === "string" && (saved.onboardStep === "hello" || saved.onboardStep === "ready" || saved.onboardStep === "done")) {
+      st.onboardStep = saved.onboardStep;
+    } else if (st.totalKeyPresses > 0 || st.totalHarvests > 0 || st.coins > 0) {
+      st.onboardStep = "done";
+    }
+    st.helloIdx = safeNum(saved.helloIdx, base.helloIdx, 0);
+
+    st.soils = Object.assign({}, base.soils);
+    if (isPlainObj(saved.soils)) {
+      Object.keys(saved.soils).forEach(function (k) {
+        if (DATA.KEY_BY_ID[k] && DATA.SOILS[saved.soils[k]]) st.soils[k] = saved.soils[k];
+      });
+    }
+    st.tillHits = isPlainObj(saved.tillHits) ? Object.assign({}, saved.tillHits) : {};
+    st.plots = {};
+    if (isPlainObj(saved.plots)) {
+      Object.keys(saved.plots).forEach(function (k) {
+        const p = saved.plots[k];
+        if (DATA.KEY_BY_ID[k] && isPlainObj(p) && DATA.FLOWER_BY_ID[p.flowerId]) st.plots[k] = Object.assign({}, p);
+      });
+    }
+    st.buildings = {};
+    if (isPlainObj(saved.buildings)) {
+      Object.keys(saved.buildings).forEach(function (k) {
+        if (DATA.KEY_BY_ID[k] && DATA.BLDG_BY_ID[saved.buildings[k]]) st.buildings[k] = saved.buildings[k];
+      });
+    }
+    st.tileInventory = isPlainObj(saved.tileInventory) ? Object.assign({}, saved.tileInventory) : {};
+    st.tileBought = isPlainObj(saved.tileBought) ? Object.assign({}, saved.tileBought) : {};
+    st.bldgInventory = isPlainObj(saved.bldgInventory) ? Object.assign({}, saved.bldgInventory) : {};
+    st.unlockedWraps = Object.assign({}, base.unlockedWraps, isPlainObj(saved.unlockedWraps) ? saved.unlockedWraps : {});
+    st.ownedHats = Object.assign({}, base.ownedHats, isPlainObj(saved.ownedHats) ? saved.ownedHats : {});
+    st.audio = Object.assign({}, base.audio, isPlainObj(saved.audio) ? saved.audio : {});
+    st.codexFlowers = isPlainObj(saved.codexFlowers) ? Object.assign({}, saved.codexFlowers) : {};
+    st.codexRecipes = isPlainObj(saved.codexRecipes) ? Object.assign({}, saved.codexRecipes) : {};
+    st.keyPresses = isPlainObj(saved.keyPresses) ? Object.assign({}, saved.keyPresses) : {};
+    st.basket = Array.isArray(saved.basket)
+      ? saved.basket.filter(function (it) {
+          return isPlainObj(it) && typeof it.uid === "string" && it.uid.length > 0 && !!DATA.FLOWER_BY_ID[it.flowerId];
+        })
+      : [];
+    st.gallery = Array.isArray(saved.gallery)
+      ? saved.gallery.filter(function (g) {
+          return isPlainObj(g) && typeof g.id === "string" && Array.isArray(g.stems) && g.stems.length > 0;
+        })
+      : [];
+
     if (st.todayDate !== todayKey()) {
       st.todayDate = todayKey();
       st.dailyKeyPresses = 0;
@@ -145,15 +209,20 @@
   if (host && typeof host.alwaysOnTop === "boolean") state.alwaysOnTop = host.alwaysOnTop;
 
   let saveTimer = null;
+  let hostStoragePending = !!(host && typeof host.getStorage === "function");
+  function flushSaveNow() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    if (host && typeof host.setStorage === "function") {
+      try {
+        Promise.resolve(host.setStorage(STORAGE_KEY, state)).catch(function () {});
+      } catch (_) {}
+    }
+  }
   function scheduleSave() {
+    if (hostStoragePending) return;
     if (saveTimer) return;
-    saveTimer = setTimeout(function () {
-      saveTimer = null;
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
-      if (host && typeof host.setStorage === "function") {
-        host.setStorage(STORAGE_KEY, state).catch(function () {});
-      }
-    }, 350);
+    saveTimer = setTimeout(flushSaveNow, 350);
   }
 
   // ── 2) Core Subsystems (3D World, Audio, Popover Sheets) ──
@@ -164,6 +233,7 @@
   let selectedEditKey = "";
   let heatmapOn = false;
   let lastHostKeyAt = {};
+  let lastDomKeyAt = {};
   let aiSession = { active: false, count: 0, workSecs: 0 };
   let miniBloomTimer = null;
   let hoverDelayTimer = null;
@@ -228,8 +298,9 @@
     state.wheelZoom = keepZoom;
     state.showClouds = keepClouds;
     state.curWidth = keepW;
+    hostStoragePending = false;
     applyFullStateToUI(false);
-    scheduleSave();
+    flushSaveNow();
     showToast("已重新开荒！敲出 hello 开始种花");
   }
 
@@ -304,6 +375,8 @@
 
     if (plot.stage >= 3) {
       const qty = (countNeighborBuilding(kid, "beehive") > 0 && Math.random() < 0.35) ? 2 : 1;
+      let addedBasket = 0;
+      let earnedOverflow = 0;
       for (let c = 0; c < qty; c++) {
         if (state.basket.length < 48) {
           state.basket.push({
@@ -311,15 +384,23 @@
             flowerId: fl.id,
             dew: !!plot.dew,
           });
+          addedBasket++;
         } else {
-          state.coins += Math.round(fl.price * (plot.dew ? 2.1 : 1.0));
+          const val = Math.round(fl.price * (plot.dew ? 2.1 : 1.0));
+          state.coins += val;
+          earnedOverflow += val;
         }
       }
       state.totalHarvests = (state.totalHarvests || 0) + qty;
       state.codexFlowers[fl.id] = (state.codexFlowers[fl.id] || 0) + qty;
 
       const shortFl = DATA.shortFlowerName(fl);
-      const lbl = plot.dew ? ("晨露·" + shortFl + " ×2 · 入篮") : ("+" + qty + " " + shortFl + " · 入篮");
+      let lbl = "";
+      if (addedBasket === 0 && earnedOverflow > 0) {
+        lbl = "+" + earnedOverflow + "金 · 满篮折算";
+      } else {
+        lbl = plot.dew ? ("晨露·" + shortFl + " ×2 · 入篮") : ("+" + qty + " " + shortFl + " · 入篮");
+      }
       world.celebrateHarvest(kid, fl, !!plot.dew, lbl);
       showMiniBloom(fl, !!plot.dew, qty);
       audio.playSfx(isAi ? "ai" : "bloom");
@@ -375,8 +456,10 @@
     const sdef = DATA.SOILS[sid];
     if (sid === "grass" && !state.buildings[kid]) {
       // Only human keystrokes till untouched wild grass (AI & sprinklers never auto-till!)
+      // During "hello" intro, only the highlighted target letter instant-tills in 1 tap; others use standard 2-tap till.
       if (!isAi && !isSprinkler) {
-        tillGrassKey(kid, state.onboardStep === "hello");
+        const isHelloTarget = state.onboardStep === "hello" && kid === HELLO_SEQ[state.helloIdx || 0];
+        tillGrassKey(kid, isHelloTarget);
       }
     } else if (sdef && sdef.plantable && !state.buildings[kid]) {
       advancePlot(kid, isAi);
@@ -401,37 +484,100 @@
     scheduleSave();
   }
 
-  // ── 4) Keyboard-Farm Cold-Open "hello" Onboarding & Background Automation ──
+  // ── 4) Keyboard-Farm Cold-Open "hello" Onboarding & First-Loop Guided Pill ──
+  let onboardActionHandler = null;
+
+  function countMapValues(obj) {
+    let sum = 0;
+    Object.keys(obj || {}).forEach(function (k) { sum += obj[k] || 0; });
+    return sum;
+  }
+
   function syncOnboardingUI() {
-    if (state.miniMode || state.onboardStep === "done") {
+    const blocked = !!(state.miniMode || paintMode || heatmapOn || sheets.getActive());
+    if (blocked) {
       if (helloDock) helloDock.hidden = true;
       if (welcomeCard) welcomeCard.hidden = true;
       onboardPill.hidden = true;
+      rootEl.classList.remove("has-onboard");
       world.setGuideKey("");
       return;
     }
     if (state.onboardStep === "ready") {
       if (helloDock) helloDock.hidden = true;
       onboardPill.hidden = true;
+      rootEl.classList.remove("has-onboard");
       if (welcomeCard) welcomeCard.hidden = false;
       world.setGuideKey("");
       return;
     }
-    // Active "hello" cold-open step
-    if (welcomeCard) welcomeCard.hidden = true;
-    const idx = Math.max(0, Math.min(HELLO_SEQ.length, state.helloIdx || 0));
-    if (helloDock && helloLetters) {
-      helloDock.hidden = false;
-      helloLetters.innerHTML = HELLO_SEQ.map(function (ch, i) {
-        const cls = "hello-char" + (i < idx ? " done" : (i === idx ? " cur" : ""));
-        return '<span class="' + cls + '">' + ch.toLowerCase() + '</span>';
-      }).join("");
+    if (state.onboardStep === "hello") {
+      if (welcomeCard) welcomeCard.hidden = true;
+      const idx = Math.max(0, Math.min(HELLO_SEQ.length, state.helloIdx || 0));
+      if (helloDock && helloLetters) {
+        helloDock.hidden = false;
+        helloLetters.innerHTML = HELLO_SEQ.map(function (ch, i) {
+          const cls = "hello-char" + (i < idx ? " done" : (i === idx ? " cur" : ""));
+          return '<span class="' + cls + '">' + ch.toLowerCase() + '</span>';
+        }).join("");
+      }
+      world.setGuideKey(HELLO_SEQ[idx] || "");
+      onboardPill.hidden = false;
+      onboardText.textContent = idx === 0
+        ? "敲出「hello」，开垦第一片花土"
+        : "敲下的键翻开了花土，继续敲就会开花";
+      if (btnOnboardAction) btnOnboardAction.hidden = true;
+      btnOnboardSkip.textContent = "跳过";
+      onboardActionHandler = null;
+      rootEl.classList.add("has-onboard");
+      return;
     }
-    world.setGuideKey(HELLO_SEQ[idx] || "");
-    onboardPill.hidden = false;
-    onboardText.textContent = idx === 0
-      ? "敲出「hello」，开垦第一片花土"
-      : "敲下的键翻开了花土，继续敲就会开花";
+
+    // Gentle first-loop milestone nudge after "hello" until 1st bought tile is placed (always dismissible!)
+    if (helloDock) helloDock.hidden = true;
+    if (welcomeCard) welcomeCard.hidden = true;
+    world.setGuideKey("");
+    if (state.guideDismissed) {
+      onboardPill.hidden = true;
+      rootEl.classList.remove("has-onboard");
+      return;
+    }
+
+    const boughtTiles = countMapValues(state.tileBought);
+    const invTiles = countMapValues(state.tileInventory);
+    if ((state.totalBouquets || 0) === 0 && state.basket.length < 3) {
+      onboardPill.hidden = false;
+      onboardText.textContent = "继续敲字种花，采满 3 枝扎第一束花（" + state.basket.length + "/3）";
+      if (btnOnboardAction) btnOnboardAction.hidden = true;
+      btnOnboardSkip.textContent = "知道了";
+      onboardActionHandler = null;
+    } else if ((state.totalBouquets || 0) === 0 && state.basket.length >= 3) {
+      onboardPill.hidden = false;
+      onboardText.textContent = "采够 3 枝啦！点空格旁的花篮扎第一束花";
+      if (btnOnboardAction) { btnOnboardAction.hidden = false; btnOnboardAction.textContent = "去扎花束"; }
+      btnOnboardSkip.textContent = "知道了";
+      onboardActionHandler = function () { sheets.open("bouquet", "compose"); };
+    } else if (boughtTiles === 0 && (state.coins || 0) >= 50) {
+      onboardPill.hidden = false;
+      onboardText.textContent = "赚够金币了！点右上角花摊买第一块彩花土";
+      if (btnOnboardAction) { btnOnboardAction.hidden = false; btnOnboardAction.textContent = "逛花摊商店"; }
+      btnOnboardSkip.textContent = "知道了";
+      onboardActionHandler = function () { sheets.open("garden", "tiles"); };
+    } else if (boughtTiles > 0 && invTiles > 0) {
+      onboardPill.hidden = false;
+      onboardText.textContent = "点上方风车，把刚买的彩花土铺到高频键位";
+      if (btnOnboardAction) { btnOnboardAction.hidden = false; btnOnboardAction.textContent = "去铺花土"; }
+      btnOnboardSkip.textContent = "知道了";
+      onboardActionHandler = function () {
+        const nextTool = pickNextEditTool();
+        enterPaintMode(nextTool.kind, nextTool.id);
+      };
+    } else {
+      if (boughtTiles > 0 && invTiles === 0) state.guideDismissed = true;
+      onboardPill.hidden = true;
+      onboardActionHandler = null;
+    }
+    rootEl.classList.toggle("has-onboard", !onboardPill.hidden);
   }
 
   function advanceHelloOnboarding(kid) {
@@ -635,10 +781,12 @@
       if (heatmapOn) updateHeatBanner();
     }
     rootEl.classList.toggle("is-heatmap", !!heatmapOn);
+    rootEl.classList.toggle("sheet-open", !!sheets.getActive());
     rootEl.classList.toggle("hud-pinned", !!(sheets.getActive() || paintMode || heatmapOn || state.onboardStep !== "done"));
+    syncOnboardingUI();
   }
 
-  function applyMiniModeUI(mini, notifyHost) {
+  function applyMiniModeUI(mini, notifyHost, skipSave) {
     state.miniMode = !!mini;
     toastEl.hidden = true;
     if (mini) {
@@ -659,7 +807,7 @@
       else if (typeof host.setSize === "function") host.setSize(w, h, true);
     }
     updateHud();
-    scheduleSave();
+    if (!skipSave) scheduleSave();
   }
 
   function enterPaintMode(kind, id) {
@@ -754,10 +902,10 @@
       paintText.textContent = "点彩土或建筑收回";
     } else if (paintMode.kind === "soil") {
       const s = DATA.SOILS[paintMode.id];
-      paintText.textContent = s ? ("点键位铺 " + s.shortName) : "点键位铺地块";
+      paintText.textContent = s ? ("点键位铺" + s.shortName) : "点键位铺地块";
     } else if (paintMode.kind === "building") {
       const bdef = DATA.BLDG_BY_ID[paintMode.id];
-      paintText.textContent = bdef ? ("点键位摆 " + bdef.name) : "点键位摆建筑";
+      paintText.textContent = bdef ? ("点键位摆" + bdef.name) : "点键位摆建筑";
     }
   }
 
@@ -836,8 +984,9 @@
         const bdef = DATA.BLDG_BY_ID[bid];
         delete state.buildings[kid];
         state.bldgInventory[bid] = (state.bldgInventory[bid] || 0) + 1;
-        state.soils[kid] = "loam";
-        resetPlotForKey(kid, true);
+        state.soils[kid] = "grass";
+        delete state.plots[kid];
+        if (state.tillHits) delete state.tillHits[kid];
         audio.playSfx("ui");
         world.syncState(state);
         renderPaintBanner(); scheduleSave();
@@ -916,13 +1065,14 @@
         const oldBid = state.buildings[kid];
         state.bldgInventory[oldBid] = (state.bldgInventory[oldBid] || 0) + 1;
       }
+      // Refund ANY replaced buyable soil (including bought "path") so no tile is ever forged or lost!
       const oldSid = state.soils[kid] || "grass";
-      if (oldSid !== "path" && DATA.SOILS[oldSid] && DATA.SOILS[oldSid].buyable) {
+      if (DATA.SOILS[oldSid] && DATA.SOILS[oldSid].buyable) {
         state.tileInventory[oldSid] = (state.tileInventory[oldSid] || 0) + 1;
       }
 
       state.bldgInventory[bid] = Math.max(0, (state.bldgInventory[bid] || 0) - 1);
-      state.soils[kid] = "path";
+      state.soils[kid] = "grass";
       state.buildings[kid] = bid;
       delete state.plots[kid];
       if (state.tillHits) delete state.tillHits[kid];
@@ -1063,8 +1213,8 @@
     const hit = pointerDownInfo.hit;
     pointerDownInfo = null;
 
-    // Support direct drag-to-swap between two keys in Edit Swap mode!
-    if (paintMode && paintMode.kind === "swap" && hit.kind === "key" && hit.keyId && Math.hypot(dx, dy) > 10) {
+    // Support direct drag-to-swap between two keys in Edit Swap mode! (Clean > 8px threshold, zero deadzone!)
+    if (paintMode && paintMode.kind === "swap" && hit.kind === "key" && hit.keyId && Math.hypot(dx, dy) > 8) {
       const dropHit = world.hitTest(e.clientX, e.clientY);
       if (dropHit.kind === "key" && dropHit.keyId && dropHit.keyId !== hit.keyId) {
         selectedEditKey = "";
@@ -1111,9 +1261,30 @@
     scheduleSave();
   }, { passive: false });
 
-  coinDock.addEventListener("pointerdown", function (e) { if (e.button === 0) hostBeginDrag(); });
+  (function () {
+    let downX = 0, downY = 0, dragStarted = false;
+    coinDock.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      downX = e.clientX; downY = e.clientY; dragStarted = false;
+    });
+    coinDock.addEventListener("pointermove", function (e) {
+      if (e.buttons !== 1 || dragStarted) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) >= 5) {
+        dragStarted = true;
+        hostBeginDrag();
+      }
+    });
+    coinDock.addEventListener("pointerup", function (e) {
+      if (e.button !== 0 || dragStarted) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+        audio.unlock();
+        sheets.open("garden", "tiles", true);
+      }
+    });
+  })();
   if (btnFertilizer) {
     btnFertilizer.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+    btnFertilizer.addEventListener("pointerup", function (e) { e.stopPropagation(); });
     btnFertilizer.onclick = function (e) { e.stopPropagation(); audio.unlock(); useFertilizer(); };
   }
   miniCounterEl.addEventListener("pointerdown", function (e) { if (e.button === 0) hostBeginDrag(); });
@@ -1122,7 +1293,7 @@
   btnPin.onclick      = function () { audio.playSfx("ui"); toggleAlwaysOnTop(false); };
   btnSettings.onclick = function () { sheets.open("settings", "all", true); };
   btnClose.onclick    = function () { audio.playSfx("ui"); hostHide(); };
-  btnHeatDone.onclick = function () { audio.playSfx("ui"); toggleHeatmap(true); };
+  btnHeatDone.onclick = function () { audio.playSfx("ui"); clearHoverTip(); toggleHeatmap(true); };
   btnMiniExpand.onclick = function () { audio.playSfx("ui"); applyMiniModeUI(false, true); };
   btnMiniPin.onclick    = function () { audio.playSfx("ui"); toggleAlwaysOnTop(false); };
   btnMiniClose.onclick  = function () { audio.playSfx("ui"); hostHide(); };
@@ -1132,8 +1303,16 @@
   sheetBackdrop.addEventListener("click", function (e) { if (e.target === sheetBackdrop) sheets.close(); });
 
   if (btnWelcomeStart) btnWelcomeStart.onclick = finishWelcomeCard;
+  if (btnOnboardAction) {
+    btnOnboardAction.onclick = function () {
+      audio.playSfx("ui");
+      if (onboardActionHandler) onboardActionHandler();
+    };
+  }
   btnOnboardSkip.onclick = function () {
-    state.onboardStep = "done";
+    if (state.onboardStep !== "done") state.onboardStep = "done";
+    else state.guideDismissed = true;
+    audio.playSfx("ui");
     syncOnboardingUI();
     updateHud(); scheduleSave();
   };
@@ -1189,19 +1368,21 @@
     }
     const k = DATA.KEY_BY_CODE[e.code] || (DATA.EXTRA_CODE_TO_KEY[e.code] ? DATA.KEY_BY_ID[DATA.EXTRA_CODE_TO_KEY[e.code]] : null);
     if (k && !sheets.getActive()) {
-      if (performance.now() - (lastHostKeyAt[k.id] || 0) < 55) return;
+      const now = performance.now();
+      if (now - (lastHostKeyAt[k.id] || 0) < 65) return;
+      lastDomKeyAt[k.id] = now;
       handleKeyPulse(k.id, false, false);
     }
   });
 
   // ── 7) Real AtAt Host Bridge (window.atatWidget) & Boot ──
-  function applyFullStateToUI(syncHostFrame) {
+  function applyFullStateToUI(syncHostFrame, skipSave) {
     world.setSunMood(state.sunMood || "morning");
     world.setCloudsVisible(state.showClouds);
     world.setDetailMode(state.detailMode);
     world.setHat(state.equippedHat);
     world.syncState(state);
-    applyMiniModeUI(!!state.miniMode, !!(syncHostFrame && state.miniMode));
+    applyMiniModeUI(!!state.miniMode, !!(syncHostFrame && state.miniMode), !!skipSave);
     syncOnboardingUI();
     updateHud();
     audio.syncLoops();
@@ -1213,7 +1394,9 @@
       const vk = payload.vk != null ? payload.vk : payload.keyCode;
       const k = DATA.KEY_BY_VK[vk] || (DATA.EXTRA_VK_TO_KEY[vk] ? DATA.KEY_BY_ID[DATA.EXTRA_VK_TO_KEY[vk]] : null);
       if (!k) return;
-      lastHostKeyAt[k.id] = performance.now();
+      const now = performance.now();
+      if (now - (lastDomKeyAt[k.id] || 0) < 65) return;
+      lastHostKeyAt[k.id] = now;
       handleKeyPulse(k.id, false, false);
     });
     host.on("activity", function (snap) {
@@ -1240,15 +1423,18 @@
       }
     });
     if (typeof host.getStorage === "function") {
-      host.getStorage(STORAGE_KEY).then(function (raw) {
+      Promise.resolve(host.getStorage(STORAGE_KEY)).then(function (raw) {
+        hostStoragePending = false;
         if (!raw) return;
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-        if (!parsed || typeof parsed !== "object") return;
+        if (!isPlainObj(parsed)) return;
         const hostPin = typeof host.alwaysOnTop === "boolean" ? host.alwaysOnTop : parsed.alwaysOnTop;
         state = mergeSavedState(parsed);
         if (typeof hostPin === "boolean") state.alwaysOnTop = hostPin;
-        applyFullStateToUI(true);
-      }).catch(function () {});
+        applyFullStateToUI(true, true);
+      }).catch(function () { hostStoragePending = false; });
+    } else {
+      hostStoragePending = false;
     }
     if (typeof host.ready === "function") host.ready();
   }
@@ -1259,7 +1445,7 @@
   }
   window.addEventListener("resize", syncViewport);
 
-  applyFullStateToUI();
+  applyFullStateToUI(false, true);
   syncViewport();
 
   // Compact QA / verification handle
