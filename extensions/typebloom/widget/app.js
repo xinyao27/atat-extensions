@@ -1,10 +1,10 @@
-/* Orb Bloom (花风湾) — Desktop Widget State, Gameplay Loop & AtAt Host Bridge */
+/* Typebloom — Desktop Widget State, Gameplay Loop & AtAt Host Bridge */
 (function () {
   const DATA = window.ORB_COVE_DATA;
   const host = window.atatWidget || null;
   const FULL_W = 860, FULL_H = 378, MINI_W = 288, MINI_H = 96;
   const ASPECT = FULL_W / FULL_H;
-  const STORAGE_KEY = "orb_bloom_v3_state";
+  const STORAGE_KEY = "typebloom_v1_state";
   const HELLO_SEQ = ["H", "E", "L", "L", "O"];
   const TILL_HITS_REQUIRED = 2;
   const LOCK_SVG = '<svg class="paint-lock-ico" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.5" y="5.5" width="7" height="5" rx="1.2"/><path d="M4 5.5V4a2 2 0 1 1 4 0v1.5"/></svg>';

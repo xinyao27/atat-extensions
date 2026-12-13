@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — Official 3D AtAt ORB Actor (Gardening Props, Hats & Cross-Fade Animation) */
+/* Typebloom — Official 3D AtAt ORB Actor (Gardening Props, Hats & Cross-Fade Animation) */
 window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enableShadows, getAnimData, animPromise, opts) {
   const CUSTOM_HATS = {
     fisher: "assets/orb/hat_fisher.glb",

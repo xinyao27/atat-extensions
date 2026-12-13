@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — Sunlit Environments, Botanical Surface Textures & UV Helpers */
+/* Typebloom — Sunlit Environments, Botanical Surface Textures & UV Helpers */
 window.createBloomTextures = function createBloomTextures(THREE, renderer, maxAniso) {
   function makeRng(seed0) {
     let s = seed0;

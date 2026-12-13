@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — 4-Channel Audio Engine (Music / Ambience / Bloom SFX / Key Tap) */
+/* Typebloom — 4-Channel Audio Engine (Music / Ambience / Bloom SFX / Key Tap) */
 window.createBloomAudio = function createBloomAudio(getState) {
   const sfxCache = {};
   let bgmEl = null;

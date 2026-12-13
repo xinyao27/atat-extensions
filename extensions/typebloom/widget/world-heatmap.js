@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — Sunlit Botanical Frosted-Glass 3D Heatmap & Topographic Isoline Floor */
+/* Typebloom — Sunlit Botanical Frosted-Glass 3D Heatmap & Topographic Isoline Floor */
 window.createBloomHeatmap = function createBloomHeatmap(THREE, DATA, maxAniso) {
   // Calibrated for ACESFilmic + sunlit daylight:
   // Untouched = dewdrop frosted sea-glass; Active rises Celadon Jade -> Honey Amber -> Persimmon -> Deep Ruby Glass

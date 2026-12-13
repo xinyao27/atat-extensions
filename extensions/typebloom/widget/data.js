@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — Sunlit Focus-Walk 3D Botanical Flower Field & Bouquet Data Model
+/* Typebloom — Sunlit Focus-Walk 3D Botanical Flower Field & Bouquet Data Model
  * - 5-row x 15.0u 60-key sunlit flower field (lush blooming plants lead, keyboard recedes)
  * - 5 color-coded flower-bed soils + cream stepping paths + garden pond
  * - 10 sculpted 3D botanical flowers x 2 dew grades + 12 signature bouquet recipes + free custom mixes

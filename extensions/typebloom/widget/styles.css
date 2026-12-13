@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — Authentic AtAt Liquid Glass Design System
+/* Typebloom — Authentic AtAt Liquid Glass Design System
  * Exact tokens measured from packages/atat-ui/src/glass/liquid-glass.css,
  * selection/selection-bar.css, and chat/model-picker.css:
  * - Dark Liquid Glass: rgb(40 40 42 / .75), blur(4px) saturate(2.8), --atat-glass-rim
@@ -352,12 +352,7 @@ html, body {
   from { opacity: 0; transform: translate(-50%, -46%) scale(0.95); }
   to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
-.welcome-title-row { display: flex; align-items: center; gap: 7px; }
-.welcome-title { font-size: 18px; font-weight: 600; color: #fff; letter-spacing: -0.01em; }
-.welcome-badge {
-  font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 7px;
-  background: rgb(255 255 255 / .11); color: rgb(255 255 255 / .78);
-}
+.welcome-title { font-size: 20px; font-weight: 600; color: #fff; letter-spacing: -0.02em; }
 .welcome-sub { font-size: 11.5px; color: var(--atat-text-secondary); white-space: nowrap; }
 .welcome-start-btn { height: 30px; padding: 0 22px; margin-top: 4px; border-radius: 15px; font-size: 12.5px; }
 

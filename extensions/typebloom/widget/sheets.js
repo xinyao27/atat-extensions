@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — AtAt Popover Sheets (花艺台 / 花田 / 图鉴 / 设置) */
+/* Typebloom — AtAt Popover Sheets (花艺台 / 商店 / 图鉴 / 设置) */
 window.createBloomSheets = function createBloomSheets(ctx) {
   const DATA = ctx.DATA;
   const LOCK_SVG = ctx.LOCK_SVG;

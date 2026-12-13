@@ -1,4 +1,4 @@
-/* Orb Bloom (花风湾) — Sunlit 3D Botanical Flower Meadow Engine (Three.js WebGL)
+/* Typebloom — Sunlit 3D Botanical Flower Meadow Engine (Three.js WebGL)
  * - 60-key Focus-Walk sunlit flower meadow + compact 3D Mini Mode pocket hillock
  * - Color-coded soil beds, multi-cluster 3D flowers, meadow landmarks, butterflies & drifting petals
  * - Delegates textures, frosted-glass heatmap, and official AtAt ORB rig to focused sibling modules
