@@ -165,22 +165,22 @@ window.ORB_COVE_DATA = (function () {
     },
   };
 
-  // ── 10 Sculpted 3D Hero Flowers ──
+  // ── 10 Sculpted 3D Hero Flowers (Tagged with Real Floristry Roles: line / focal / filler) ──
   const FLOWERS = [
-    { id: "tulip",      name: "珊瑚郁金香", soil: "rose",   colorGroup: "pink",  rarity: 1, price: 14, hits: 4, model: "flower_tulip.glb",      sprite: "assets/garden_ui/fl_tulip.png",      hex: "#e68478", note: "暖粉杯状花瓣，阳光下最温柔" },
-    { id: "peony",      name: "绯霞芍药",   soil: "rose",   colorGroup: "pink",  rarity: 2, price: 22, hits: 5, model: "flower_peony.glb",      sprite: "assets/garden_ui/fl_peony.png",      hex: "#ee9fac", note: "层层叠叠的蓬松花瓣，花束主角" },
-    { id: "camellia",   name: "京都红山茶", soil: "rose",   colorGroup: "pink",  rarity: 3, price: 32, hits: 6, model: "flower_camellia.glb",   sprite: "assets/garden_ui/fl_camellia.png",   hex: "#d45b5c", note: "深绿油润叶丛里绽放的一抹朱红" },
+    { id: "tulip",      name: "珊瑚郁金香", soil: "rose",   colorGroup: "pink",  role: "line",   rarity: 1, price: 14, hits: 4, model: "flower_tulip.glb",      sprite: "assets/garden_ui/fl_tulip.png",      hex: "#e68478", note: "暖粉杯状花瓣，阳光下最温柔" },
+    { id: "peony",      name: "绯霞芍药",   soil: "rose",   colorGroup: "pink",  role: "focal",  rarity: 2, price: 22, hits: 5, model: "flower_peony.glb",      sprite: "assets/garden_ui/fl_peony.png",      hex: "#ee9fac", note: "层层叠叠的蓬松花瓣，花束主角" },
+    { id: "camellia",   name: "京都红山茶", soil: "rose",   colorGroup: "pink",  role: "focal",  rarity: 3, price: 32, hits: 6, model: "flower_camellia.glb",   sprite: "assets/garden_ui/fl_camellia.png",   hex: "#d45b5c", note: "深绿油润叶丛里绽放的一抹朱红" },
 
-    { id: "chamomile",  name: "小洋甘菊",   soil: "honey",  colorGroup: "gold",  rarity: 1, price: 14, hits: 4, model: "flower_chamomile.glb",  sprite: "assets/garden_ui/fl_chamomile.png",  hex: "#f4d16c", note: "细碎白瓣与暖金花心，最百搭的配花" },
-    { id: "marigold",   name: "杏金万寿菊", soil: "honey",  colorGroup: "gold",  rarity: 2, price: 20, hits: 5, model: "flower_marigold.glb",   sprite: "assets/garden_ui/fl_marigold.png",   hex: "#f2a73b", note: "毛茸茸的暖橘花球，把太阳收进花田" },
-    { id: "sunflower",  name: "晴空向日葵", soil: "honey",  colorGroup: "gold",  rarity: 3, price: 30, hits: 6, model: "flower_sunflower.glb",  sprite: "assets/garden_ui/fl_sunflower.png",  hex: "#e8b93a", note: "挺拔耀眼的明黄花盘，朝你敲键的方向偏头" },
+    { id: "chamomile",  name: "小洋甘菊",   soil: "honey",  colorGroup: "gold",  role: "filler", rarity: 1, price: 14, hits: 4, model: "flower_chamomile.glb",  sprite: "assets/garden_ui/fl_chamomile.png",  hex: "#f4d16c", note: "细碎白瓣与暖金花心，最百搭的配花" },
+    { id: "marigold",   name: "杏金万寿菊", soil: "honey",  colorGroup: "gold",  role: "filler", rarity: 2, price: 20, hits: 5, model: "flower_marigold.glb",   sprite: "assets/garden_ui/fl_marigold.png",   hex: "#f2a73b", note: "毛茸茸的暖橘花球，把太阳收进花田" },
+    { id: "sunflower",  name: "晴空向日葵", soil: "honey",  colorGroup: "gold",  role: "focal",  rarity: 3, price: 30, hits: 6, model: "flower_sunflower.glb",  sprite: "assets/garden_ui/fl_sunflower.png",  hex: "#e8b93a", note: "挺拔耀眼的明黄花盘，朝你敲键的方向偏头" },
 
-    { id: "hydrangea",  name: "无尽夏绣球", soil: "indigo", colorGroup: "blue",  rarity: 2, price: 24, hits: 5, model: "flower_hydrangea.glb",  sprite: "assets/garden_ui/fl_hydrangea.png",  hex: "#7fb4e8", note: "莫奈花田的灵魂，晴空下泛着天青雾蓝" },
-    { id: "lavender",   name: "微风薰衣草", soil: "indigo", colorGroup: "blue",  rarity: 1, price: 16, hits: 4, model: "flower_lavender.glb",   sprite: "assets/garden_ui/fl_lavender.png",   hex: "#9380d1", note: "随风轻晃的紫穗，自带田园松弛感" },
+    { id: "hydrangea",  name: "无尽夏绣球", soil: "indigo", colorGroup: "blue",  role: "focal",  rarity: 2, price: 24, hits: 5, model: "flower_hydrangea.glb",  sprite: "assets/garden_ui/fl_hydrangea.png",  hex: "#7fb4e8", note: "莫奈花田的灵魂，晴空下泛着天青雾蓝" },
+    { id: "lavender",   name: "微风薰衣草", soil: "indigo", colorGroup: "blue",  role: "line",   rarity: 1, price: 16, hits: 4, model: "flower_lavender.glb",   sprite: "assets/garden_ui/fl_lavender.png",   hex: "#9380d1", note: "随风轻晃的紫穗，自带田园松弛感" },
 
-    { id: "lily",       name: "白露铃兰",   soil: "ivory",  colorGroup: "white", rarity: 2, price: 22, hits: 5, model: "flower_lily.glb",       sprite: "assets/garden_ui/fl_lily.png",       hex: "#f2efe6", note: "垂挂着一串珍珠小白铃，清雅耐看" },
+    { id: "lily",       name: "白露铃兰",   soil: "ivory",  colorGroup: "white", role: "line",   rarity: 2, price: 22, hits: 5, model: "flower_lily.glb",       sprite: "assets/garden_ui/fl_lily.png",       hex: "#f2efe6", note: "垂挂着一串珍珠小白铃，清雅耐看" },
 
-    { id: "moonflower", name: "晴露星花",   soil: "star",   colorGroup: "star",  rarity: 4, price: 46, hits: 6, model: "flower_moonflower.glb", sprite: "assets/garden_ui/fl_moonflower.png", hex: "#9cd8ff", note: "晨露花土里绽放的晶莹星芒花，自带清透珠光" },
+    { id: "moonflower", name: "晴露星花",   soil: "star",   colorGroup: "star",  role: "filler", rarity: 4, price: 46, hits: 6, model: "flower_moonflower.glb", sprite: "assets/garden_ui/fl_moonflower.png", hex: "#9cd8ff", note: "晨露花土里绽放的晶莹星芒花，自带清透珠光" },
   ];
 
   const FLOWER_BY_ID = {};

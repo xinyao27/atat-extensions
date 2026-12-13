@@ -18,6 +18,7 @@
   const miniBloomEl = $("mini-bloom");
   const coinDock = $("coin-dock");
   const hudCoinsEl = $("hud-coins");
+  const btnFertilizer = $("btn-fertilizer");
   const hudAiEl = $("hud-ai");
   const btnMini = $("btn-mini");
   const btnPin = $("btn-pin");
@@ -107,6 +108,10 @@
       codexRecipes: {},
       keyPresses: {},
       maxKeyHeat: 1,
+      fertilizer: 0,
+      agentRunsToday: 0,
+      totalAgentRuns: 0,
+      fertBoostUntil: 0,
       sunMood: "morning",
       alwaysOnTop: false,
       wheelZoom: true,
@@ -139,6 +144,7 @@
     if (st.todayDate !== todayKey()) {
       st.todayDate = todayKey();
       st.dailyKeyPresses = 0;
+      st.agentRunsToday = 0;
     }
     return st;
   }
@@ -176,7 +182,7 @@
   let isBrushDragging = false;
   let lastPaintedKey = "";
   let lastHostKeyAt = {};
-  let aiSession = { active: false, count: 0 };
+  let aiSession = { active: false, count: 0, workSecs: 0 };
   let miniBloomTimer = null;
   let onboardOfferOpen = false;
   let hoverDelayTimer = null;
@@ -287,8 +293,11 @@
     const fl = DATA.FLOWER_BY_ID[plot.flowerId];
     if (!fl) return;
 
-    const speedBoost = 1 + countNeighborBuilding(kid, "lantern") * 0.30 + countNeighborSoil(kid, "pond") * 0.20;
-    const stepGain = Math.random() < (speedBoost - 1) ? 2 : 1;
+    const boostActive = (state.fertBoostUntil || 0) > Date.now();
+    const passiveFert = Math.min(1.0, (state.agentRunsToday || 0) * 0.12);
+    const speedBoost = 1 + countNeighborBuilding(kid, "lantern") * 0.30 + countNeighborSoil(kid, "pond") * 0.20 + passiveFert + (boostActive ? 1.0 : 0);
+    const baseGain = Math.floor(speedBoost);
+    const stepGain = baseGain + (Math.random() < (speedBoost - baseGain) ? 1 : 0);
 
     if (plot.stage >= 3) {
       const qty = (countNeighborBuilding(kid, "beehive") > 0 && Math.random() < 0.35) ? 2 : 1;
@@ -324,9 +333,10 @@
       plot.hits = 0;
       plot.stage = Math.min(3, (plot.stage || 0) + 1);
       if (plot.stage === 3) {
-        const baseDew = state.sunMood === "golden" ? 0.16 : 0.12;
+        const fertDew = ((state.fertBoostUntil || 0) > Date.now() ? 0.10 : 0) + Math.min(0.08, (state.agentRunsToday || 0) * 0.01);
+        const baseDew = (state.sunMood === "golden" ? 0.16 : 0.12) + fertDew;
         const ghMult = countNeighborBuilding(kid, "greenhouse") > 0 ? 2.1 : 1.0;
-        plot.dew = Math.random() < Math.min(0.45, baseDew * ghMult);
+        plot.dew = Math.random() < Math.min(0.55, baseDew * ghMult);
         audio.playSfx(isAi ? "ai" : "bloom");
       }
       world.syncState(state);
@@ -339,6 +349,7 @@
       if (state.todayDate !== todayKey()) {
         state.todayDate = todayKey();
         state.dailyKeyPresses = 0;
+        state.agentRunsToday = 0;
       }
       state.totalKeyPresses = (state.totalKeyPresses || 0) + 1;
       state.dailyKeyPresses = (state.dailyKeyPresses || 0) + 1;
@@ -421,14 +432,73 @@
     });
   }, 4000);
 
+  function grantAgentFertilizer(amount, reasonToast) {
+    const n = Math.max(1, Math.round(amount || 1));
+    if (state.todayDate !== todayKey()) {
+      state.todayDate = todayKey();
+      state.dailyKeyPresses = 0;
+      state.agentRunsToday = 0;
+    }
+    state.fertilizer = Math.min(99, (state.fertilizer || 0) + n);
+    state.agentRunsToday = (state.agentRunsToday || 0) + n;
+    state.totalAgentRuns = (state.totalAgentRuns || 0) + n;
+    world.celebrateFertilizerGain("+" + n + " 灵感花肥");
+    if (reasonToast) showToast(reasonToast);
+    updateHud();
+    scheduleSave();
+  }
+
+  function useFertilizer() {
+    if ((state.fertilizer || 0) <= 0) {
+      if ((state.fertBoostUntil || 0) > Date.now()) {
+        const rem = Math.max(1, Math.ceil((state.fertBoostUntil - Date.now()) / 1000));
+        showToast("丰饶花期生效中 · 剩余 " + rem + " 秒");
+      }
+      return;
+    }
+    state.fertilizer -= 1;
+    let bloomed = 0;
+    DATA.KEYBOARD_LAYOUT.forEach(function (k) {
+      const plot = state.plots[k.id];
+      if (!plot || state.buildings[k.id]) return;
+      if ((plot.stage || 0) < 3) {
+        plot.stage = Math.min(3, (plot.stage || 0) + 1);
+        plot.hits = 0;
+        if (plot.stage === 3) {
+          bloomed++;
+          if (Math.random() < 0.22) plot.dew = true;
+        }
+      }
+    });
+    const now = Date.now();
+    state.fertBoostUntil = Math.max(now, state.fertBoostUntil || 0) + 60000;
+    audio.playSfx("recipe");
+    world.syncState(state);
+    world.triggerFertilizerShower("丰饶花期 · 生长×2");
+    showToast(bloomed > 0 ? ("已撒肥！催开 " + bloomed + " 朵花，60 秒生长加倍") : "已撒肥！60 秒全田生长加倍");
+    updateHud();
+    scheduleSave();
+  }
+
   setInterval(function () {
     if (!aiSession.active) return;
+    aiSession.workSecs += 2.4 * Math.max(1, aiSession.count || 1);
+    if (aiSession.workSecs >= 30) {
+      aiSession.workSecs -= 30;
+      grantAgentFertilizer(1, "");
+    }
     const cands = DATA.KEYBOARD_LAYOUT.filter(function (k) {
       const s = DATA.SOILS[state.soils[k.id]];
       return s && s.plantable && !state.buildings[k.id];
     });
     if (cands.length) handleKeyPulse(cands[Math.floor(Math.random() * cands.length)].id, true, false);
   }, 2400);
+
+  setInterval(function () {
+    if ((state.fertBoostUntil || 0) > Date.now() || (btnFertilizer && btnFertilizer.classList.contains("boosting"))) {
+      updateHud();
+    }
+  }, 1000);
 
   // ── 5) Host Utilities, HUD Sync & Paint Mode ──
   function hostBeginDrag() {
@@ -479,6 +549,27 @@
     hudAiEl.hidden = !aiSession.active;
     miniCounterValEl.textContent = (state.dailyKeyPresses || 0).toLocaleString("en-US");
     miniAiDotEl.hidden = !aiSession.active;
+
+    if (btnFertilizer) {
+      const fert = state.fertilizer || 0;
+      const remSec = Math.max(0, Math.ceil(((state.fertBoostUntil || 0) - Date.now()) / 1000));
+      const agToday = state.agentRunsToday || 0;
+      const passivePct = Math.min(100, agToday * 12);
+      if (remSec > 0) {
+        btnFertilizer.hidden = false;
+        btnFertilizer.classList.add("boosting");
+        btnFertilizer.textContent = "✦ 丰饶 " + remSec + "s" + (fert > 0 ? (" · " + fert + "肥") : "");
+        btnFertilizer.title = "全田生长加速中（今日 Agent 肥力 +" + passivePct + "% + 撒肥加倍）" + (fert > 0 ? " · 点击再撒 1 肥" : "");
+      } else if (fert > 0) {
+        btnFertilizer.hidden = false;
+        btnFertilizer.classList.remove("boosting");
+        btnFertilizer.textContent = "✦ " + fert + " 肥";
+        btnFertilizer.title = "来自 AtAt Agent 协作（今日土壤肥力 +" + passivePct + "%）· 点击撒肥催熟全田";
+      } else {
+        btnFertilizer.hidden = true;
+        btnFertilizer.classList.remove("boosting");
+      }
+    }
 
     btnSettings.classList.toggle("active", sheets.getActive() === "settings");
     btnPin.classList.toggle("active", !!state.alwaysOnTop);
@@ -780,6 +871,10 @@
   }, { passive: false });
 
   coinDock.addEventListener("pointerdown", function (e) { if (e.button === 0) hostBeginDrag(); });
+  if (btnFertilizer) {
+    btnFertilizer.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+    btnFertilizer.onclick = function (e) { e.stopPropagation(); audio.unlock(); useFertilizer(); };
+  }
   miniCounterEl.addEventListener("pointerdown", function (e) { if (e.button === 0) hostBeginDrag(); });
 
   btnMini.onclick     = function () { audio.playSfx("ui"); applyMiniModeUI(true, true); };
@@ -886,10 +981,20 @@
     });
     host.on("activity", function (snap) {
       if (!snap) return;
-      aiSession.active = !!snap.active;
-      aiSession.count = snap.count || (snap.active ? 1 : 0);
+      const prevActive = aiSession.active;
+      const prevCount = aiSession.count || 0;
+      const nextActive = !!snap.active;
+      const nextCount = snap.count || (nextActive ? 1 : 0);
+      aiSession.active = nextActive;
+      aiSession.count = nextCount;
+      if (!nextActive) aiSession.workSecs = 0;
       world.setAiActive(aiSession.active);
-      updateHud();
+      if (nextActive && (!prevActive || nextCount > prevCount)) {
+        const gain = !prevActive ? Math.max(1, nextCount) : Math.max(1, nextCount - prevCount);
+        grantAgentFertilizer(gain, "");
+      } else {
+        updateHud();
+      }
     });
     host.on("lifecycle", function (info) {
       if (info && typeof info.alwaysOnTop === "boolean" && state.alwaysOnTop !== info.alwaysOnTop) {
@@ -947,5 +1052,7 @@
     },
     toggleHeat: function () { toggleHeatmap(true); },
     togglePin: function () { toggleAlwaysOnTop(true); },
+    grantFertilizer: function (n) { grantAgentFertilizer(n || 3, ""); },
+    useFertilizer: useFertilizer,
   };
 })();

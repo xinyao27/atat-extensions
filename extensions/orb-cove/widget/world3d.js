@@ -1405,6 +1405,30 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       spawnMotes3d(1.44, 0.76, 2.04, 8, 0xffe296);
       if (label) popHtmlText(label, new THREE.Vector3(1.44, 1.26, 2.04), "#fff0b0");
     },
+    celebrateFertilizerGain: function (label) {
+      aiOrb.impulseSquash(-1.8);
+      if (isMini) return;
+      const fx = aiOrb.visible ? aiPos.x : 0.36;
+      const fz = aiOrb.visible ? aiPos.z : 1.45;
+      spawnMotes3d(fx, 1.02, fz, 6, 0x8ef0b0);
+      spawnRipple3d(fx, fz, 0x7cd8ff, 1.35, 0.72, 0.34);
+      if (label) popHtmlText(label, new THREE.Vector3(fx, 1.38, fz), "#b8f5c8");
+    },
+    triggerFertilizerShower: function (label) {
+      heroOrb.celebrate(true);
+      miniOrb.celebrate(true);
+      if (isMini) return;
+      DATA.KEYBOARD_LAYOUT.forEach(function (k, idx) {
+        const kn = keyNodes[k.id];
+        if (!kn) return;
+        kn.plantScaleVel += 2.6 + (idx % 3) * 0.6;
+        if (idx % 3 === 0) {
+          spawnMotes3d(kn.wx, 0.65, kn.wz, 2, (idx % 2 === 0) ? 0x9cf0b8 : 0xffe494);
+        }
+      });
+      spawnRipple3d(0, 0, 0x9ef2ba, 4.6, 0.92, 0.28);
+      if (label) popHtmlText(label, new THREE.Vector3(0, 1.42, 0.2), "#ffe69c");
+    },
     popCoins: function (kid, label) {
       const kn = keyNodes[kid];
       if (!kn || isMini) return;

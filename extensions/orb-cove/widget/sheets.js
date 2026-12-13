@@ -13,7 +13,126 @@ window.createBloomSheets = function createBloomSheets(ctx) {
   let selectedCodexFlowerId = "tulip";
   let liveRefreshWorkbench = null;
 
-  const ANGLES_BY_COUNT = { 1: [0], 2: [-15, 15], 3: [-22, 0, 22], 4: [-26, -9, 9, 26], 5: [-28, -14, 0, 14, 28] };
+  const FOLIAGE_EUCALYPTUS = "assets/garden_ui/foliage_eucalyptus.png";
+  const FOLIAGE_FERN = "assets/garden_ui/foliage_fern.png";
+  const ROLE_RANK = { line: 0, focal: 1, filler: 2 };
+
+  // Automatic real-floristry layered composition:
+  // Sorts stems into tall back silhouette (line) -> lush central heart (focal) -> airy front accents (filler)
+  // with golden height/depth stagger, soft contact shadows, and horizontal mirror variety for duplicates.
+  function composeFloristLayout(stems, wrapId) {
+    const isVase = wrapId === "vase";
+    const angleTight = isVase ? 0.72 : 1.0;
+    const items = stems.map(function (st, origIdx) {
+      const fl = DATA.FLOWER_BY_ID[st.flowerId];
+      return {
+        stem: st,
+        fl: fl,
+        role: (fl && fl.role) || "focal",
+        origIdx: origIdx,
+      };
+    }).filter(function (x) { return !!x.fl; });
+
+    const groups = { line: [], focal: [], filler: [] };
+    items.forEach(function (it) { groups[it.role].push(it); });
+
+    // If user picked only 1 role (e.g. 4 peonies or 3 lavenders), automatically promote outer/back stems
+    // so even monochrome single-species bouquets get real high-low dome hierarchy!
+    const ordered = items.slice().sort(function (a, b) {
+      const dr = (ROLE_RANK[a.role] || 1) - (ROLE_RANK[b.role] || 1);
+      return dr !== 0 ? dr : (a.origIdx - b.origIdx);
+    });
+
+    const n = ordered.length;
+    // Curated florist dome slots (xPx, yPx relative to stem anchor, deg, scale, z, bright)
+    // Back slots rise delicately into the upper paper silhouette; focal blooms nestle inside the ivory tissue collar; front fillers tuck cleanly above the front lapel!
+    const SLOT_TABLES = {
+      1: [
+        { x: 0,   y: -6,  deg: -2,  sc: 1.06, z: 6, br: 1.02 },
+      ],
+      2: [
+        { x: -11, y: -13, deg: -14, sc: 0.98, z: 5, br: 0.96 },
+        { x: 10,  y: -2,  deg: 13,  sc: 1.04, z: 7, br: 1.03 },
+      ],
+      3: [
+        { x: -14, y: -15, deg: -18, sc: 0.96, z: 4, br: 0.93 },
+        { x: 14,  y: -12, deg: 17,  sc: 0.96, z: 5, br: 0.96 },
+        { x: -1,  y: 1,   deg: -2,  sc: 1.06, z: 7, br: 1.04 },
+      ],
+      4: [
+        { x: -15, y: -18, deg: -20, sc: 0.94, z: 4, br: 0.91 },
+        { x: 15,  y: -15, deg: 19,  sc: 0.95, z: 5, br: 0.94 },
+        { x: -7,  y: -3,  deg: -8,  sc: 1.04, z: 6, br: 1.02 },
+        { x: 9,   y: 6,   deg: 10,  sc: 0.98, z: 8, br: 1.04 },
+      ],
+      5: [
+        { x: -3,  y: -21, deg: -5,  sc: 0.94, z: 3, br: 0.89 },
+        { x: -18, y: -14, deg: -22, sc: 0.93, z: 4, br: 0.92 },
+        { x: 17,  y: -12, deg: 21,  sc: 0.94, z: 5, br: 0.94 },
+        { x: -8,  y: 0,   deg: -9,  sc: 1.05, z: 7, br: 1.02 },
+        { x: 9,   y: 8,   deg: 11,  sc: 0.98, z: 8, br: 1.05 },
+      ],
+    };
+
+    const slots = SLOT_TABLES[Math.min(5, Math.max(1, n))] || SLOT_TABLES[3];
+    const seenCounts = {};
+
+    return ordered.map(function (it, idx) {
+      const slot = slots[idx] || slots[slots.length - 1];
+      const dupIdx = seenCounts[it.fl.id] || 0;
+      seenCounts[it.fl.id] = dupIdx + 1;
+
+      // Subtle per-role height & scale craft adjustments
+      let extraY = 0;
+      let extraSc = 1.0;
+      if (it.role === "line") {
+        extraY = -5;
+        extraSc = it.fl.id === "lavender" ? 1.04 : 1.0;
+      } else if (it.role === "focal") {
+        extraY = 1;
+        extraSc = it.fl.id === "hydrangea" ? 1.04 : 1.01;
+      } else if (it.role === "filler") {
+        extraY = isVase ? 0 : 4;
+        extraSc = 0.96;
+      }
+
+      // Mirror alternate duplicate stems or right-leaning lily/tulip gracefully outward
+      let flipX = (dupIdx % 2 === 1) ? -1 : 1;
+      if (it.fl.id === "lily" && slot.deg > 4) flipX = -1;
+
+      return {
+        stem: it.stem,
+        fl: it.fl,
+        x: slot.x * angleTight,
+        y: slot.y + extraY + (isVase ? -3 : 0),
+        deg: slot.deg * angleTight,
+        sc: slot.sc * extraSc * (isVase ? 0.96 : 1.0),
+        flipX: flipX,
+        z: slot.z,
+        br: slot.br,
+      };
+    });
+  }
+
+  function renderFoliageHtml(stemCount, wrapId, isMini) {
+    if (!stemCount) return "";
+    const isVase = wrapId === "vase";
+    const k = isMini ? 0.34 : 1.0;
+    const ang = isVase ? 0.72 : 1.0;
+    const yBase = (isVase ? -2 : 0) * k;
+    const sprigs = [
+      { src: FOLIAGE_EUCALYPTUS, x: -17 * ang * k, y: (-13 * k) + yBase, deg: -22 * ang, sc: 0.90, flip: 1,  z: 2, op: 0.92 },
+      { src: FOLIAGE_EUCALYPTUS, x:  16 * ang * k, y: (-11 * k) + yBase, deg:  21 * ang, sc: 0.88, flip: -1, z: 2, op: 0.92 },
+      { src: FOLIAGE_FERN,       x:  -5 * ang * k, y: ((isVase ? 6 : -2) * k) + yBase, deg: -9 * ang,  sc: isVase ? 0.78 : 0.68, flip: 1,  z: 6, op: 0.88 },
+    ];
+    if (stemCount >= 3) {
+      sprigs.push({ src: FOLIAGE_FERN, x: 10 * ang * k, y: ((isVase ? 8 : 0) * k) + yBase, deg: 13 * ang, sc: isVase ? 0.74 : 0.66, flip: -1, z: 6, op: 0.86 });
+    }
+    return sprigs.map(function (sp) {
+      return '<img class="bq-foliage-img" src="' + sp.src + '" alt="" style="z-index:' + sp.z + ';opacity:' + sp.op + ';transform:translate(calc(-50% + ' + sp.x.toFixed(1) + 'px), ' + sp.y.toFixed(1) + 'px) rotate(' + sp.deg.toFixed(1) + 'deg) scale(' + (sp.sc * sp.flip).toFixed(3) + ',' + sp.sc.toFixed(3) + ')" />';
+    }).join("");
+  }
+
   const PRESET_SWATCHES = {
     monet: ["#e59285", "#efc862", "#8ab3e5", "#a1c482"],
     hokkaido: ["#a1c482", "#e59285", "#efc862", "#8ab3e5"],
@@ -112,16 +231,17 @@ window.createBloomSheets = function createBloomSheets(ctx) {
 
   function renderMiniGalleryBouquetHtml(stems, wrapId) {
     const wrap = DATA.WRAP_BY_ID[wrapId] || DATA.WRAPS[0];
-    const angs = ANGLES_BY_COUNT[stems.length] || [0];
-    const imgs = stems.map(function (st, i) {
-      const fl = DATA.FLOWER_BY_ID[st.flowerId];
-      if (!fl) return "";
-      const deg = angs[i] || 0;
-      return '<img class="bq-stem-img" src="' + fl.sprite + '" alt="" style="transform:translate(calc(-50% + ' + (deg * 0.36).toFixed(1) + 'px),0) rotate(' + deg + 'deg)" />';
+    const isVase = wrap.id === "vase";
+    const placed = composeFloristLayout(stems, wrap.id);
+    const k = 0.34;
+    const imgs = placed.map(function (p) {
+      const tx = (p.x * k).toFixed(1);
+      const ty = (p.y * k).toFixed(1);
+      return '<img class="bq-stem-img" src="' + p.fl.sprite + '" alt="" style="z-index:' + p.z + ';filter:brightness(' + p.br + ') drop-shadow(0 1px 2px rgba(0,0,0,0.34));transform:translate(calc(-50% + ' + tx + 'px), ' + ty + 'px) rotate(' + p.deg.toFixed(1) + 'deg) scale(' + (p.sc * p.flipX).toFixed(3) + ',' + p.sc.toFixed(3) + ')" />';
     }).join("");
-    return '<img class="bq-layer-back" src="' + wrap.back + '" alt="" />' +
-      '<div class="bq-stems-layer">' + imgs + '</div>' +
-      '<img class="bq-layer-front" src="' + wrap.front + '" alt="" />';
+    return '<img class="bq-layer-back' + (isVase ? ' is-vase' : '') + '" src="' + wrap.back + '" alt="" />' +
+      '<div class="bq-stems-layer' + (isVase ? ' is-vase' : '') + '">' + renderFoliageHtml(placed.length, wrap.id, true) + imgs + '</div>' +
+      '<img class="bq-layer-front' + (isVase ? ' is-vase' : '') + '" src="' + wrap.front + '" alt="" />';
   }
 
   function setTabs(tabs) {
@@ -244,14 +364,15 @@ window.createBloomSheets = function createBloomSheets(ctx) {
 
         if (backImg.getAttribute("src") !== wrap.back) backImg.src = wrap.back;
         if (frontImg.getAttribute("src") !== wrap.front) frontImg.src = wrap.front;
-        const angs = ANGLES_BY_COUNT[draftStems.length] || [0];
-        stemsEl.innerHTML = draftStems.map(function (stem, i) {
-          const fl = DATA.FLOWER_BY_ID[stem.flowerId];
-          if (!fl) return "";
-          const deg = angs[i] || 0;
-          const lift = (Math.abs(deg) < 5) ? -8 : (Math.abs(deg) < 16 ? -2 : 4);
-          const popCls = (stem.uid === lastAddedStemUid) ? " just-in" : "";
-          return '<button class="bq-stem-btn' + popCls + '" data-rm="' + stem.uid + '" title="移出 ' + DATA.shortFlowerName(fl) + '" style="transform:translate(calc(-50% + ' + (deg * 0.95).toFixed(1) + 'px), ' + lift + 'px) rotate(' + deg + 'deg)"><img src="' + fl.sprite + '" alt="" /></button>';
+        const isVase = wrap.id === "vase";
+        backImg.classList.toggle("is-vase", isVase);
+        stemsEl.classList.toggle("is-vase", isVase);
+        frontImg.classList.toggle("is-vase", isVase);
+        const placed = composeFloristLayout(draftStems, wrap.id);
+        stemsEl.innerHTML = renderFoliageHtml(placed.length, wrap.id, false) + placed.map(function (p) {
+          const popCls = (p.stem.uid === lastAddedStemUid) ? " just-in" : "";
+          const tf = "translate(calc(-50% + " + p.x.toFixed(1) + "px), " + p.y.toFixed(1) + "px) rotate(" + p.deg.toFixed(1) + "deg) scale(" + (p.sc * p.flipX).toFixed(3) + "," + p.sc.toFixed(3) + ")";
+          return '<button class="bq-stem-btn' + popCls + '" data-rm="' + p.stem.uid + '" title="移出 ' + DATA.shortFlowerName(p.fl) + '" style="z-index:' + p.z + ';transform:' + tf + '"><img src="' + p.fl.sprite + '" alt="" style="filter:brightness(' + p.br + ') drop-shadow(0 4px 7px rgba(0,0,0,0.38))" /></button>';
         }).join("");
         lastAddedStemUid = "";
 
@@ -689,9 +810,11 @@ window.createBloomSheets = function createBloomSheets(ctx) {
 
     const row = document.createElement("div");
     row.className = "atat-row";
+    const agCnt = state.agentRunsToday || 0;
+    const agBonusPct = Math.min(100, agCnt * 12);
     row.innerHTML =
       '<div class="atat-row-left"><div class="atat-row-text"><div class="atat-row-name">键盘敲击热力图</div>' +
-      '<div class="atat-row-desc">今日 ' + state.dailyKeyPresses + ' 键 · 采摘 ' + state.totalHarvests + ' 枝 · 花束 ' + (state.totalBouquets || 0) + ' 束</div></div></div>' +
+      '<div class="atat-row-desc">今日 ' + state.dailyKeyPresses + ' 键 · 采摘 ' + state.totalHarvests + ' 枝 · 花束 ' + (state.totalBouquets || 0) + ' 束' + (agCnt > 0 ? (' · Agent 肥力 +' + agBonusPct + '%') : '') + '</div></div></div>' +
       '<button class="atat-switch' + (ctx.isHeatmapOn() ? ' on' : '') + '" aria-label="热力图开关"></button>';
     row.querySelector("button").onclick = function () {
       ctx.playSfx("ui");

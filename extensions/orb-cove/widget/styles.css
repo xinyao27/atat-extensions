@@ -164,6 +164,22 @@ html, body {
   font-size: 11px; font-weight: 600; color: #fff;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.fert-chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  height: 18px; padding: 0 7px; border: none; border-radius: 9px;
+  background: rgb(110 212 140 / .22); color: #b8f5c8;
+  box-shadow: inset 0 0 0 .5px rgb(138 232 162 / .36);
+  font-family: inherit; font-size: 10px; font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+  transition: background 120ms ease, transform 80ms ease, color 120ms ease;
+}
+.fert-chip:hover { background: rgb(110 212 140 / .36); color: #fff; }
+.fert-chip:active { transform: scale(0.95); }
+.fert-chip.boosting {
+  background: rgb(245 198 78 / .24); color: #ffe494;
+  box-shadow: inset 0 0 0 .5px rgb(255 216 108 / .42);
+}
+.fert-chip[hidden] { display: none !important; }
 .stage.is-mini #coin-dock,
 .stage.is-mini #rail-right,
 .stage.is-mini #heat-banner,
@@ -484,17 +500,18 @@ html, body {
 
 /* ── Wide Split-Stage Florist Workbench (Zero Scroll, Tactile Stem Pop-In!) ── */
 .bq-workbench {
-  display: grid; grid-template-columns: 214px 1fr; gap: 14px;
-  align-items: stretch; min-height: 248px;
+  display: grid; grid-template-columns: 232px 1fr; gap: 14px;
+  align-items: stretch; min-height: 256px;
 }
 .bq-left {
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 10px 10px 8px; border-radius: 12px;
-  background: radial-gradient(circle at 50% 42%, rgb(255 255 255 / .08), rgb(255 255 255 / .025));
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 10px 8px; border-radius: 13px;
+  background: radial-gradient(ellipse 74% 58% at 50% 18%, rgb(255 232 192 / .14), rgb(16 17 20 / .62) 72%);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .08);
   position: relative;
 }
 .bq-stage-vis {
-  position: relative; width: 168px; height: 164px; flex-shrink: 0;
+  position: relative; width: 204px; height: 196px; flex-shrink: 0;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bq-stage-vis.cinch {
@@ -509,18 +526,28 @@ html, body {
 .bq-layer-back, .bq-layer-front {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
 }
+.bq-layer-back:not(.is-vase), .bq-layer-front:not(.is-vase) {
+  transform: scale(1.07); transform-origin: 50% 95%;
+}
 .bq-layer-back { z-index: 1; }
 .bq-stems-layer { position: absolute; inset: 0; z-index: 2; }
-.bq-stem-btn {
-  position: absolute; left: 50%; bottom: 30%;
-  width: 84px; height: 108px; padding: 0; border: none; background: transparent;
-  transform-origin: 50% 88%; cursor: pointer;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease;
+.bq-foliage-img {
+  position: absolute; left: 50%; bottom: 34%;
+  width: 74px; height: 88px; object-fit: contain; pointer-events: none;
+  transform-origin: 50% 90%;
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / .34));
 }
+.bq-stems-layer.is-vase .bq-foliage-img { bottom: 24%; width: 82px; height: 100px; }
+.bq-stem-btn {
+  position: absolute; left: 50%; bottom: 33%;
+  width: 76px; height: 92px; padding: 0; border: none; background: transparent;
+  transform-origin: 50% 90%; cursor: pointer;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease;
+}
+.bq-stems-layer.is-vase .bq-stem-btn { bottom: 24%; width: 82px; height: 104px; }
 .bq-stem-btn:hover { filter: brightness(1.12) drop-shadow(0 0 6px rgb(255 255 255 / .45)); }
 .bq-stem-btn img {
   width: 100%; height: 100%; object-fit: contain; pointer-events: none;
-  filter: drop-shadow(0 3px 6px rgb(0 0 0 / .34));
 }
 .bq-stem-btn.just-in img {
   animation: stemPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -530,7 +557,8 @@ html, body {
   70%  { transform: translateY(2px) scale(1.06); opacity: 1; }
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
-.bq-layer-front { z-index: 3; }
+.bq-layer-front { z-index: 10; }
+.bq-layer-front.is-vase { mix-blend-mode: screen; opacity: 0.88; }
 
 .bq-stem-dots {
   display: flex; align-items: center; justify-content: center; gap: 5px;
@@ -616,11 +644,16 @@ html, body {
   display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 11px;
   background: rgb(255 255 255 / .05);
 }
-.gal-mini-vis { position: relative; width: 54px; height: 62px; flex-shrink: 0; }
-.gal-mini-vis .bq-stem-img {
-  position: absolute; left: 50%; bottom: 30%; width: 32px; height: 40px;
-  object-fit: contain; transform-origin: 50% 88%;
+.gal-mini-vis { position: relative; width: 66px; height: 68px; flex-shrink: 0; }
+.gal-mini-vis .bq-foliage-img {
+  width: 25px; height: 30px; bottom: 34%;
 }
+.gal-mini-vis .bq-stems-layer.is-vase .bq-foliage-img { bottom: 24%; width: 28px; height: 34px; }
+.gal-mini-vis .bq-stem-img {
+  position: absolute; left: 50%; bottom: 33%; width: 26px; height: 32px;
+  object-fit: contain; transform-origin: 50% 90%;
+}
+.gal-mini-vis .bq-stems-layer.is-vase .bq-stem-img { bottom: 24%; width: 28px; height: 35px; }
 .gal-meta { flex: 1; min-width: 0; }
 .gal-name { font-size: 11.5px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gal-sub { font-size: 10px; color: var(--atat-text-tertiary); margin-top: 2px; }
