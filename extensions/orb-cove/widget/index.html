@@ -44,7 +44,7 @@
     <!-- Bottom-Left Minimal Coin, Agent Fertilizer & Drag Handle Pill -->
     <div id="coin-dock" class="coin-dock" title="按住拖动窗口位置">
       <i class="coin-dot" aria-hidden="true"></i>
-      <span id="hud-coins" class="coin-val">180 金</span>
+      <span id="hud-coins" class="coin-val">0 金</span>
       <button id="btn-fertilizer" class="fert-chip" title="AtAt Agent 协作积攒的花肥 · 点击撒肥催熟全田" hidden></button>
       <span id="hud-ai" class="atat-ai-mark" title="AtAt AI 搭档正在自动浇花并积攒花肥" hidden><i class="ai-live-dot"></i>AI 浇花中</span>
     </div>
@@ -87,11 +87,12 @@
       </button>
     </nav>
 
-    <!-- Inline Top Garden Paint Capsule (Brush-Drag Paint Soil Colors!) -->
+    <!-- Inline Top Garden Edit Mode Capsule (Place Purchased Tiles/Buildings & Swap Keys!) -->
     <div id="paint-banner" class="atat-selection-bar paint-pill" hidden>
       <div id="paint-swatches" class="paint-swatches"></div>
       <span class="atat-sep" aria-hidden="true"></span>
-      <span id="paint-text" class="atat-coin-readout">拖拽刷色</span>
+      <span id="paint-text" class="atat-coin-readout">点选键位铺设</span>
+      <button id="btn-paint-shop" class="atat-btn ghost" style="height:24px;font-size:11px">商店</button>
       <button id="btn-paint-done" class="atat-pill-primary">完成</button>
     </div>
 
@@ -112,13 +113,24 @@
       <button id="btn-heat-done" class="atat-pill-primary">完成</button>
     </div>
 
+    <!-- Keyboard-Farm Style Cold-Open "hello" Floating Word Dock -->
+    <div id="hello-dock" class="hello-dock" hidden>
+      <div id="hello-letters" class="hello-letters" aria-label="敲出 hello 开垦花土"></div>
+    </div>
+
+    <!-- Cold-Open Ready Welcome Card (Appears Right After Typing "hello"!) -->
+    <div id="welcome-card" class="welcome-card" hidden>
+      <div class="welcome-title-row">
+        <span class="welcome-title">花风湾</span>
+        <span class="welcome-badge">Orb Bloom</span>
+      </div>
+      <div class="welcome-sub">日常敲字，一格格种满你的桌面花田</div>
+      <button id="btn-welcome-start" class="atat-pill-primary welcome-start-btn">开始种花</button>
+    </div>
+
     <!-- Non-Intrusive Cold-Open Onboarding Pill -->
     <div id="onboard-pill" class="atat-selection-bar onboard-pill" hidden>
-      <span id="onboard-text" class="onboard-text">敲 3 下键盘采花</span>
-      <span id="onboard-dots" class="onboard-dots">
-        <i class="ob-dot"></i><i class="ob-dot"></i><i class="ob-dot"></i>
-      </span>
-      <button id="btn-onboard-action" class="atat-pill-primary" hidden>去扎花束</button>
+      <span id="onboard-text" class="onboard-text">敲出「hello」，开垦第一片花土</span>
       <button id="btn-onboard-skip" class="onboard-skip">跳过</button>
     </div>
 

@@ -4,7 +4,9 @@
   const host = window.atatWidget || null;
   const FULL_W = 860, FULL_H = 378, MINI_W = 288, MINI_H = 96;
   const ASPECT = FULL_W / FULL_H;
-  const STORAGE_KEY = "orb_bloom_v2_state";
+  const STORAGE_KEY = "orb_bloom_v3_state";
+  const HELLO_SEQ = ["H", "E", "L", "L", "O"];
+  const TILL_HITS_REQUIRED = 2;
   const LOCK_SVG = '<svg class="paint-lock-ico" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.5" y="5.5" width="7" height="5" rx="1.2"/><path d="M4 5.5V4a2 2 0 1 1 4 0v1.5"/></svg>';
 
   const $ = function (id) { return document.getElementById(id); };
@@ -28,14 +30,17 @@
   const paintBanner = $("paint-banner");
   const paintSwatches = $("paint-swatches");
   const paintText = $("paint-text");
+  const btnPaintShop = $("btn-paint-shop");
   const btnPaintDone = $("btn-paint-done");
   const heatBanner = $("heat-banner");
   const heatStatsEl = $("heat-stats");
   const btnHeatDone = $("btn-heat-done");
+  const helloDock = $("hello-dock");
+  const helloLetters = $("hello-letters");
+  const welcomeCard = $("welcome-card");
+  const btnWelcomeStart = $("btn-welcome-start");
   const onboardPill = $("onboard-pill");
   const onboardText = $("onboard-text");
-  const onboardDots = $("onboard-dots");
-  const btnOnboardAction = $("btn-onboard-action");
   const btnOnboardSkip = $("btn-onboard-skip");
   const miniControls = $("mini-controls");
   const btnMiniExpand = $("btn-mini-expand");
@@ -51,60 +56,34 @@
   const sheetBody = $("sheet-body");
   const btnSheetClose = $("btn-sheet-close");
 
-  // ── 1) Persistent Garden State ──
+  // ── 1) Persistent Garden State (Keyboard Farm Blank-Grass Start!) ──
   function todayKey() {
     const d = new Date();
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
 
-  function createStarterPlots(soils) {
-    const plots = {};
-    const stagePattern = [3, 3, 3, 2, 3, 3, 3, 2];
-    DATA.KEYBOARD_LAYOUT.forEach(function (k, idx) {
-      const sid = soils[k.id] || "ivory";
-      const sdef = DATA.SOILS[sid];
-      if (!sdef || !sdef.plantable) return;
-      const fl = DATA.pickFlowerForKey(k.id, sid, 0);
-      if (!fl) return;
-      const stg = stagePattern[(idx + k.r * 3) % stagePattern.length];
-      plots[k.id] = {
-        flowerId: fl.id,
-        stage: stg,
-        hits: 0,
-        dew: stg === 3 && (k.id === "H" || k.id === "E" || k.id === "U"),
-        salt: 0,
-      };
-    });
-    return plots;
-  }
-
   function defaultState() {
-    const soils = Object.assign({}, DATA.STARTER_SOILS);
     return {
-      coins: 180,
+      coins: 0,
       totalKeyPresses: 0,
       dailyKeyPresses: 0,
       todayDate: todayKey(),
-      totalHarvests: 6,
+      totalHarvests: 0,
       totalBouquets: 0,
-      soils: soils,
-      plots: createStarterPlots(soils),
-      buildings: { GRAVE: "lantern", BKSP: "arch" },
-      unlockedSoils: { rose: true, honey: true, indigo: true, ivory: true, path: true, star: false, pond: false },
+      soils: Object.assign({}, DATA.STARTER_SOILS),
+      tillHits: {},
+      plots: {},
+      buildings: {},
+      tileInventory: {},
+      tileBought: {},
+      bldgInventory: {},
       unlockedWraps: { kraft: true, linen: false, silk: false, vase: false },
       ownedHats: { none: true },
       equippedHat: "none",
-      basket: [
-        { uid: "st1", flowerId: "hydrangea", dew: false },
-        { uid: "st2", flowerId: "lavender",  dew: false },
-        { uid: "st3", flowerId: "lily",      dew: true  },
-        { uid: "st4", flowerId: "tulip",     dew: false },
-        { uid: "st5", flowerId: "chamomile", dew: false },
-        { uid: "st6", flowerId: "peony",     dew: false },
-      ],
+      basket: [],
       selectedWrap: "kraft",
       gallery: [],
-      codexFlowers: { tulip: 2, peony: 1, chamomile: 1, hydrangea: 2, lavender: 1, lily: 1 },
+      codexFlowers: {},
       codexRecipes: {},
       keyPresses: {},
       maxKeyHeat: 1,
@@ -118,8 +97,8 @@
       showClouds: true,
       detailMode: false,
       miniMode: false,
-      onboardDone: false,
-      onboardHits: 0,
+      onboardStep: "hello",
+      helloIdx: 0,
       audio: { muted: false, music: 0.0, ambience: 0.22, sfx: 0.45, keyTap: 0.0 },
       curWidth: FULL_W,
     };
@@ -130,17 +109,21 @@
     if (!saved || typeof saved !== "object") return base;
     const st = Object.assign(base, saved);
     st.soils = Object.assign({}, base.soils, saved.soils || {});
-    st.plots = Object.assign({}, base.plots, saved.plots || {});
-    st.buildings = Object.assign({}, saved.buildings || base.buildings);
-    st.unlockedSoils = Object.assign({}, base.unlockedSoils, saved.unlockedSoils || {});
+    st.tillHits = Object.assign({}, saved.tillHits || {});
+    st.plots = Object.assign({}, saved.plots || {});
+    st.buildings = Object.assign({}, saved.buildings || {});
+    st.tileInventory = Object.assign({}, saved.tileInventory || {});
+    st.tileBought = Object.assign({}, saved.tileBought || {});
+    st.bldgInventory = Object.assign({}, saved.bldgInventory || {});
     st.unlockedWraps = Object.assign({}, base.unlockedWraps, saved.unlockedWraps || {});
     st.ownedHats = Object.assign({}, base.ownedHats, saved.ownedHats || {});
     st.audio = Object.assign({}, base.audio, saved.audio || {});
-    st.codexFlowers = Object.assign({}, base.codexFlowers, saved.codexFlowers || {});
+    st.codexFlowers = Object.assign({}, saved.codexFlowers || {});
     st.codexRecipes = Object.assign({}, saved.codexRecipes || {});
     st.keyPresses = Object.assign({}, saved.keyPresses || {});
-    st.basket = Array.isArray(saved.basket) ? saved.basket : base.basket;
+    st.basket = Array.isArray(saved.basket) ? saved.basket : [];
     st.gallery = Array.isArray(saved.gallery) ? saved.gallery : [];
+    if (!st.onboardStep) st.onboardStep = "done";
     if (st.todayDate !== todayKey()) {
       st.todayDate = todayKey();
       st.dailyKeyPresses = 0;
@@ -178,13 +161,11 @@
   const audio = window.createBloomAudio(function () { return state; });
 
   let paintMode = null;
+  let selectedEditKey = "";
   let heatmapOn = false;
-  let isBrushDragging = false;
-  let lastPaintedKey = "";
   let lastHostKeyAt = {};
   let aiSession = { active: false, count: 0, workSecs: 0 };
   let miniBloomTimer = null;
-  let onboardOfferOpen = false;
   let hoverDelayTimer = null;
   let hoverTargetKey = "";
   let toastTimer = null;
@@ -232,21 +213,24 @@
     return n;
   }
 
-  function applyGardenPreset(presetId) {
-    const pr = DATA.GARDEN_PRESETS.find(function (x) { return x.id === presetId; });
-    if (!pr) return false;
-    state.activePreset = pr.id;
-    state.soils = Object.assign({}, pr.soils);
-    const nextBldgs = {};
-    Object.keys(state.buildings).forEach(function (bk) {
-      if (state.soils[bk] === "path") nextBldgs[bk] = state.buildings[bk];
-    });
-    state.buildings = nextBldgs;
-    state.plots = createStarterPlots(state.soils);
-    Object.keys(state.buildings).forEach(function (bk) { delete state.plots[bk]; });
-    world.syncState(state);
+  function resetGardenFresh() {
+    const keepAudio = Object.assign({}, state.audio);
+    const keepPin = !!state.alwaysOnTop;
+    const keepZoom = !!state.wheelZoom;
+    const keepClouds = !!state.showClouds;
+    const keepW = state.curWidth || FULL_W;
+    exitPaintMode();
+    heatmapOn = false;
+    world.setHeatmap(false);
+    state = defaultState();
+    state.audio = keepAudio;
+    state.alwaysOnTop = keepPin;
+    state.wheelZoom = keepZoom;
+    state.showClouds = keepClouds;
+    state.curWidth = keepW;
+    applyFullStateToUI(false);
     scheduleSave();
-    return true;
+    showToast("已重新开荒！敲出 hello 开始种花");
   }
 
   const sheets = window.createBloomSheets({
@@ -262,8 +246,8 @@
     flyCoinsToHud: flyCoinsToHud,
     todayKey: todayKey,
     countTotalBuilding: countTotalBuilding,
-    applyGardenPreset: applyGardenPreset,
     enterPaintMode: enterPaintMode,
+    resetGardenFresh: resetGardenFresh,
     toggleAlwaysOnTop: toggleAlwaysOnTop,
     toggleKeyLetters: toggleKeyLetters,
     toggleHeatmap: toggleHeatmap,
@@ -272,9 +256,9 @@
     onBeforeOpen: function () { exitPaintMode(); clearHoverTip(); },
   });
 
-  // ── 3) Core Flower Growth & Harvest Loop ──
+  // ── 3) Core Key-by-Key Tilling, Growth & Harvest Loop ──
   function resetPlotForKey(kid, keepSprout) {
-    const sid = state.soils[kid] || "ivory";
+    const sid = state.soils[kid] || "grass";
     const sdef = DATA.SOILS[sid];
     if (!sdef || !sdef.plantable || state.buildings[kid]) {
       delete state.plots[kid];
@@ -284,6 +268,25 @@
     const fl = DATA.pickFlowerForKey(kid, sid, prevSalt + 1);
     if (!fl) return;
     state.plots[kid] = { flowerId: fl.id, stage: keepSprout ? 1 : 0, hits: 0, dew: false, salt: prevSalt + 1 };
+  }
+
+  function tillGrassKey(kid, instant) {
+    if ((state.soils[kid] || "grass") !== "grass" || state.buildings[kid]) return false;
+    if (!state.tillHits) state.tillHits = {};
+    const nextHits = instant ? TILL_HITS_REQUIRED : ((state.tillHits[kid] || 0) + 1);
+    if (nextHits < TILL_HITS_REQUIRED) {
+      state.tillHits[kid] = nextHits;
+      world.celebrateTillStep(kid);
+      world.syncState(state);
+      return false;
+    }
+    delete state.tillHits[kid];
+    state.soils[kid] = "loam";
+    resetPlotForKey(kid, true);
+    audio.playSfx("plant");
+    world.celebrateTill(kid, state.onboardStep === "hello" ? "" : "开垦花土");
+    world.syncState(state);
+    return true;
   }
 
   function advancePlot(kid, isAi) {
@@ -321,6 +324,10 @@
       showMiniBloom(fl, !!plot.dew, qty);
       audio.playSfx(isAi ? "ai" : "bloom");
 
+      if (state.basket.length === 3 && (state.totalBouquets || 0) === 0 && !state.miniMode) {
+        showToast("采够 3 枝花啦！点空格旁的花篮扎第一束花");
+      }
+
       resetPlotForKey(kid, true);
       world.syncState(state);
       sheets.refreshAfterHarvest();
@@ -346,6 +353,10 @@
   function handleKeyPulse(kid, isAi, isSprinkler) {
     if (!kid || !DATA.KEY_BY_ID[kid]) return;
     if (!isAi && !isSprinkler) {
+      if (state.onboardStep === "ready") {
+        if (kid === "ENTER" || kid === "SPACE") finishWelcomeCard();
+        return;
+      }
       if (state.todayDate !== todayKey()) {
         state.todayDate = todayKey();
         state.dailyKeyPresses = 0;
@@ -356,14 +367,18 @@
       state.keyPresses[kid] = (state.keyPresses[kid] || 0) + 1;
       if (state.keyPresses[kid] > (state.maxKeyHeat || 1)) state.maxKeyHeat = state.keyPresses[kid];
       audio.playSfx("key");
-      advanceOnboarding();
     }
 
     world.pressKey(kid, !!isAi);
 
-    const sid = state.soils[kid] || "ivory";
+    const sid = state.soils[kid] || "grass";
     const sdef = DATA.SOILS[sid];
-    if (sdef && sdef.plantable && !state.buildings[kid]) {
+    if (sid === "grass" && !state.buildings[kid]) {
+      // Only human keystrokes till untouched wild grass (AI & sprinklers never auto-till!)
+      if (!isAi && !isSprinkler) {
+        tillGrassKey(kid, state.onboardStep === "hello");
+      }
+    } else if (sdef && sdef.plantable && !state.buildings[kid]) {
       advancePlot(kid, isAi);
     } else if (!isAi && !isSprinkler) {
       const cands = DATA.KEYBOARD_LAYOUT.filter(function (k) {
@@ -377,36 +392,67 @@
       }
     }
 
+    if (!isAi && !isSprinkler && state.onboardStep === "hello") {
+      advanceHelloOnboarding(kid);
+    }
+
     if (heatmapOn) world.syncState(state);
     updateHud();
     scheduleSave();
   }
 
-  // ── 4) Onboarding, Mini Bloom Toast & Background Automation ──
+  // ── 4) Keyboard-Farm Cold-Open "hello" Onboarding & Background Automation ──
   function syncOnboardingUI() {
-    if ((state.onboardDone && !onboardOfferOpen) || state.miniMode) {
+    if (state.miniMode || state.onboardStep === "done") {
+      if (helloDock) helloDock.hidden = true;
+      if (welcomeCard) welcomeCard.hidden = true;
       onboardPill.hidden = true;
+      world.setGuideKey("");
       return;
     }
+    if (state.onboardStep === "ready") {
+      if (helloDock) helloDock.hidden = true;
+      onboardPill.hidden = true;
+      if (welcomeCard) welcomeCard.hidden = false;
+      world.setGuideKey("");
+      return;
+    }
+    // Active "hello" cold-open step
+    if (welcomeCard) welcomeCard.hidden = true;
+    const idx = Math.max(0, Math.min(HELLO_SEQ.length, state.helloIdx || 0));
+    if (helloDock && helloLetters) {
+      helloDock.hidden = false;
+      helloLetters.innerHTML = HELLO_SEQ.map(function (ch, i) {
+        const cls = "hello-char" + (i < idx ? " done" : (i === idx ? " cur" : ""));
+        return '<span class="' + cls + '">' + ch.toLowerCase() + '</span>';
+      }).join("");
+    }
+    world.setGuideKey(HELLO_SEQ[idx] || "");
     onboardPill.hidden = false;
-    const dots = onboardDots.querySelectorAll(".ob-dot");
-    for (let i = 0; i < dots.length; i++) dots[i].classList.toggle("done", i < state.onboardHits);
+    onboardText.textContent = idx === 0
+      ? "敲出「hello」，开垦第一片花土"
+      : "敲下的键翻开了花土，继续敲就会开花";
   }
 
-  function advanceOnboarding() {
-    if (state.onboardDone) return;
-    state.onboardHits = Math.min(3, (state.onboardHits || 0) + 1);
-    syncOnboardingUI();
-    if (state.onboardHits >= 3) {
-      state.onboardDone = true;
-      onboardOfferOpen = true;
-      onboardText.textContent = "已采入花篮";
-      onboardDots.style.display = "none";
-      btnOnboardAction.hidden = false;
-      btnOnboardSkip.textContent = "稍后";
-      updateHud();
-      scheduleSave();
+  function advanceHelloOnboarding(kid) {
+    if (state.onboardStep !== "hello") return;
+    const idx = state.helloIdx || 0;
+    if (kid === HELLO_SEQ[idx]) {
+      state.helloIdx = idx + 1;
+      if (state.helloIdx >= HELLO_SEQ.length) {
+        state.onboardStep = "ready";
+        audio.playSfx("recipe");
+      }
+      syncOnboardingUI();
     }
+  }
+
+  function finishWelcomeCard() {
+    state.onboardStep = "done";
+    audio.playSfx("ui");
+    syncOnboardingUI();
+    updateHud();
+    scheduleSave();
   }
 
   function showMiniBloom(fl, isDew, qty) {
@@ -456,11 +502,20 @@
       }
       return;
     }
+    const tilledKeys = DATA.KEYBOARD_LAYOUT.filter(function (k) {
+      const s = DATA.SOILS[state.soils[k.id]];
+      return s && s.plantable && !state.buildings[k.id];
+    });
+    if (!tilledKeys.length) {
+      showToast("先敲键盘开垦几格花土再撒肥吧");
+      return;
+    }
     state.fertilizer -= 1;
     let bloomed = 0;
-    DATA.KEYBOARD_LAYOUT.forEach(function (k) {
+    tilledKeys.forEach(function (k) {
+      if (!state.plots[k.id]) resetPlotForKey(k.id, false);
       const plot = state.plots[k.id];
-      if (!plot || state.buildings[k.id]) return;
+      if (!plot) return;
       if ((plot.stage || 0) < 3) {
         plot.stage = Math.min(3, (plot.stage || 0) + 1);
         plot.hits = 0;
@@ -475,7 +530,7 @@
     audio.playSfx("recipe");
     world.syncState(state);
     world.triggerFertilizerShower("丰饶花期 · 生长×2");
-    showToast(bloomed > 0 ? ("已撒肥！催开 " + bloomed + " 朵花，60 秒生长加倍") : "已撒肥！60 秒全田生长加倍");
+    showToast(bloomed > 0 ? ("已撒肥！催开 " + bloomed + " 朵花，60 秒生长加倍") : "已撒肥！60 秒已垦花田生长加倍");
     updateHud();
     scheduleSave();
   }
@@ -580,7 +635,7 @@
       if (heatmapOn) updateHeatBanner();
     }
     rootEl.classList.toggle("is-heatmap", !!heatmapOn);
-    rootEl.classList.toggle("hud-pinned", !!(sheets.getActive() || paintMode || heatmapOn || onboardOfferOpen));
+    rootEl.classList.toggle("hud-pinned", !!(sheets.getActive() || paintMode || heatmapOn || state.onboardStep !== "done"));
   }
 
   function applyMiniModeUI(mini, notifyHost) {
@@ -611,7 +666,9 @@
     sheets.close();
     heatmapOn = false;
     world.setHeatmap(false);
-    paintMode = { kind: kind, id: id };
+    selectedEditKey = "";
+    world.setSelectedEditKey("");
+    paintMode = { kind: kind || "swap", id: id || "" };
     world.setPaintMode(paintMode);
     renderPaintBanner();
     paintBanner.hidden = false;
@@ -620,91 +677,266 @@
 
   function exitPaintMode() {
     paintMode = null;
+    selectedEditKey = "";
+    world.setSelectedEditKey("");
     world.setPaintMode(null);
     paintBanner.hidden = true;
     hoverTip.hidden = true;
     updateHud();
   }
 
+  function pickNextEditTool() {
+    const inv = state.tileInventory || {};
+    for (let i = 0; i < DATA.SHOP_SOIL_ORDER.length; i++) {
+      const sid = DATA.SHOP_SOIL_ORDER[i];
+      if ((inv[sid] || 0) > 0) return { kind: "soil", id: sid };
+    }
+    const binv = state.bldgInventory || {};
+    for (let i = 0; i < DATA.BUILDINGS.length; i++) {
+      const bid = DATA.BUILDINGS[i].id;
+      if ((binv[bid] || 0) > 0) return { kind: "building", id: bid };
+    }
+    return { kind: "swap", id: "" };
+  }
+
   function renderPaintBanner() {
     if (!paintMode) return;
-    if (paintMode.kind === "soil") {
-      paintSwatches.innerHTML = DATA.SOIL_ORDER.map(function (sid) {
-        const s = DATA.SOILS[sid];
-        const unlocked = !!state.unlockedSoils[sid];
-        const cls = "paint-swatch-btn" + (paintMode.id === sid ? " active" : "") + (unlocked ? "" : " locked");
-        const tip = unlocked ? (s.name + "：" + s.desc) : (s.name + "（" + s.price + " 金在花田解锁）");
-        return '<button class="' + cls + '" data-soil="' + sid + '" title="' + tip + '">' +
-          '<i class="swatch-dot" style="background:' + s.swatch + '"></i>' + (s.shortName || s.name) +
-          (unlocked ? '' : LOCK_SVG) +
-          '</button>';
-      }).join("");
-      paintSwatches.querySelectorAll("button").forEach(function (b) {
-        b.onclick = function () {
-          const sid = b.dataset.soil;
-          if (!state.unlockedSoils[sid]) {
-            const s = DATA.SOILS[sid];
-            showToast(s.shortName + "需在「花田」解锁（" + s.price + " 金）");
-            return;
-          }
-          paintMode.id = sid;
-          world.setPaintMode(paintMode);
-          renderPaintBanner();
-          audio.playSfx("ui");
-        };
-      });
-      paintText.textContent = "拖拽刷色";
-    } else {
+    const chips = [];
+    chips.push(
+      '<button class="paint-swatch-btn' + (paintMode.kind === "swap" ? ' active' : '') + '" data-tool="swap" title="点两格或拖拽互换地块与建筑位置">换位</button>'
+    );
+    chips.push(
+      '<button class="paint-swatch-btn' + (paintMode.kind === "pickup" ? ' active' : '') + '" data-tool="pickup" title="点击收回已购买的彩土或建筑到库存">收起</button>'
+    );
+
+    const inv = state.tileInventory || {};
+    DATA.SHOP_SOIL_ORDER.forEach(function (sid) {
+      const cnt = inv[sid] || 0;
+      if (cnt <= 0) return;
+      const s = DATA.SOILS[sid];
+      const act = paintMode.kind === "soil" && paintMode.id === sid;
+      chips.push(
+        '<button class="paint-swatch-btn' + (act ? ' active' : '') + '" data-soil="' + sid + '" title="点选键位铺设 ' + s.shortName + '">' +
+          '<i class="swatch-dot" style="background:' + s.swatch + '"></i>' + s.shortName + '<span class="paint-cnt">' + cnt + '</span>' +
+        '</button>'
+      );
+    });
+
+    const binv = state.bldgInventory || {};
+    DATA.BUILDINGS.forEach(function (b) {
+      const cnt = binv[b.id] || 0;
+      if (cnt <= 0) return;
+      const act = paintMode.kind === "building" && paintMode.id === b.id;
+      chips.push(
+        '<button class="paint-swatch-btn' + (act ? ' active' : '') + '" data-bldg="' + b.id + '" title="点选键位放置 ' + b.name + '">' +
+          b.name.replace(/^(庭院|铜制|杉木|迷你|爬藤)/, "") + '<span class="paint-cnt">' + cnt + '</span>' +
+        '</button>'
+      );
+    });
+
+    paintSwatches.innerHTML = chips.join("");
+    paintSwatches.querySelectorAll("button").forEach(function (b) {
+      b.onclick = function () {
+        selectedEditKey = "";
+        world.setSelectedEditKey("");
+        if (b.dataset.tool) paintMode = { kind: b.dataset.tool, id: "" };
+        else if (b.dataset.soil) paintMode = { kind: "soil", id: b.dataset.soil };
+        else if (b.dataset.bldg) paintMode = { kind: "building", id: b.dataset.bldg };
+        world.setPaintMode(paintMode);
+        renderPaintBanner();
+        audio.playSfx("ui");
+      };
+    });
+
+    if (paintMode.kind === "swap") {
+      paintText.textContent = selectedEditKey ? ("点目标键与 " + (DATA.KEY_BY_ID[selectedEditKey] ? DATA.KEY_BY_ID[selectedEditKey].label : selectedEditKey) + " 互换") : "点两格或拖拽换位";
+    } else if (paintMode.kind === "pickup") {
+      paintText.textContent = "点彩土或建筑收回";
+    } else if (paintMode.kind === "soil") {
+      const s = DATA.SOILS[paintMode.id];
+      paintText.textContent = s ? ("点键位铺 " + s.shortName) : "点键位铺地块";
+    } else if (paintMode.kind === "building") {
       const bdef = DATA.BLDG_BY_ID[paintMode.id];
-      paintSwatches.innerHTML = "";
-      paintText.textContent = bdef ? ("点击放置 · " + bdef.name) : "放置建筑";
+      paintText.textContent = bdef ? ("点键位摆 " + bdef.name) : "点键位摆建筑";
     }
   }
 
-  function applyPaintAtKey(kid, isDrag) {
+  function swapTwoKeys(a, b) {
+    if (!a || !b || a === b) return;
+    if (a === "SPACE" || b === "SPACE") {
+      showToast("空格键留给 ORB 散步，不能互换");
+      return;
+    }
+    const tmpSoil = state.soils[a] || "grass";
+    state.soils[a] = state.soils[b] || "grass";
+    state.soils[b] = tmpSoil;
+
+    const tmpPlot = state.plots[a];
+    if (state.plots[b]) state.plots[a] = state.plots[b]; else delete state.plots[a];
+    if (tmpPlot) state.plots[b] = tmpPlot; else delete state.plots[b];
+
+    const tmpBldg = state.buildings[a];
+    if (state.buildings[b]) state.buildings[a] = state.buildings[b]; else delete state.buildings[a];
+    if (tmpBldg) state.buildings[b] = tmpBldg; else delete state.buildings[b];
+
+    const tmpTill = state.tillHits && state.tillHits[a];
+    if (state.tillHits) {
+      if (state.tillHits[b]) state.tillHits[a] = state.tillHits[b]; else delete state.tillHits[a];
+      if (tmpTill) state.tillHits[b] = tmpTill; else delete state.tillHits[b];
+    }
+
+    audio.playSfx("plant");
+    world.pressKey(a, false);
+    world.pressKey(b, false);
+    world.syncState(state);
+    scheduleSave();
+  }
+
+  function applyPaintAtKey(kid) {
     if (!paintMode || !kid) return;
-    if (paintMode.kind === "soil") {
-      if (kid === "SPACE" && paintMode.id !== "path" && paintMode.id !== "pond") {
-        if (!isDrag) showToast("空格键留给 ORB 散步，可切石板路或小水池");
+
+    if (paintMode.kind === "swap") {
+      if (kid === "SPACE") { showToast("空格键不能互换位置"); return; }
+      if (!selectedEditKey) {
+        selectedEditKey = kid;
+        world.setSelectedEditKey(kid);
+        audio.playSfx("ui");
+        renderPaintBanner();
         return;
       }
-      if (!state.unlockedSoils[paintMode.id]) return;
-      if (state.soils[kid] === paintMode.id && !state.buildings[kid]) return;
-      state.soils[kid] = paintMode.id;
-      state.activePreset = "";
-      if (paintMode.id !== "path" && state.buildings[kid]) delete state.buildings[kid];
-      resetPlotForKey(kid, true);
-      if (state.plots[kid]) state.plots[kid].stage = 2;
-      audio.playSfx("plant");
-      world.pressKey(kid, false);
-      world.syncState(state);
-      scheduleSave();
+      if (selectedEditKey === kid) {
+        selectedEditKey = "";
+        world.setSelectedEditKey("");
+        audio.playSfx("ui");
+        renderPaintBanner();
+        return;
+      }
+      const fromKey = selectedEditKey;
+      selectedEditKey = "";
+      world.setSelectedEditKey("");
+      swapTwoKeys(fromKey, kid);
+      renderPaintBanner();
       return;
     }
 
-    const bdef = DATA.BLDG_BY_ID[paintMode.id];
-    if (!bdef) return;
-    if (kid === "SPACE") { showToast("空格键不能放建筑"); return; }
-    if (state.buildings[kid] === bdef.id) {
-      delete state.buildings[kid];
-      state.coins += Math.round(bdef.price * 0.5);
-      audio.playSfx("ui");
-      world.syncState(state);
-      updateHud(); scheduleSave();
-      showToast("已收回 " + bdef.name);
+    if (paintMode.kind === "pickup") {
+      if (kid === "SPACE") {
+        if (state.soils.SPACE === "pond") {
+          state.soils.SPACE = "path";
+          state.tileInventory.pond = (state.tileInventory.pond || 0) + 1;
+          audio.playSfx("ui");
+          world.syncState(state);
+          renderPaintBanner(); scheduleSave();
+          showToast("已收回小水池到库存");
+        }
+        return;
+      }
+      if (state.buildings[kid]) {
+        const bid = state.buildings[kid];
+        const bdef = DATA.BLDG_BY_ID[bid];
+        delete state.buildings[kid];
+        state.bldgInventory[bid] = (state.bldgInventory[bid] || 0) + 1;
+        state.soils[kid] = "loam";
+        resetPlotForKey(kid, true);
+        audio.playSfx("ui");
+        world.syncState(state);
+        renderPaintBanner(); scheduleSave();
+        showToast("已收回 " + (bdef ? bdef.name : "建筑") + " 到库存");
+        return;
+      }
+      const curSid = state.soils[kid] || "grass";
+      const curDef = DATA.SOILS[curSid];
+      if (curDef && curDef.buyable) {
+        state.tileInventory[curSid] = (state.tileInventory[curSid] || 0) + 1;
+        state.soils[kid] = "grass";
+        delete state.plots[kid];
+        if (state.tillHits) delete state.tillHits[kid];
+        audio.playSfx("ui");
+        world.syncState(state);
+        renderPaintBanner(); scheduleSave();
+        showToast("已收回 1 块" + curDef.shortName + "到库存");
+      } else {
+        showToast("基础草土无需收回");
+      }
       return;
     }
-    if (state.soils[kid] !== "path") state.soils[kid] = "path";
-    if (countTotalBuilding(bdef.id) >= bdef.max) { showToast(bdef.name + "上限 " + bdef.max + " 座"); return; }
-    if (state.coins < bdef.price) { showToast("还差 " + (bdef.price - state.coins) + " 金"); return; }
-    state.coins -= bdef.price;
-    state.buildings[kid] = bdef.id;
-    delete state.plots[kid];
-    audio.playSfx("plant");
-    world.popCoins(kid, bdef.name);
-    world.syncState(state);
-    updateHud(); scheduleSave(); exitPaintMode();
-    showToast("已放置 " + bdef.name);
+
+    if (paintMode.kind === "soil") {
+      const sid = paintMode.id;
+      const sdef = DATA.SOILS[sid];
+      if (!sdef || (state.tileInventory[sid] || 0) <= 0) {
+        paintMode = pickNextEditTool();
+        world.setPaintMode(paintMode);
+        renderPaintBanner();
+        return;
+      }
+      if (kid === "SPACE" && sid !== "path" && sid !== "pond") {
+        showToast("空格键留给 ORB 散步，只能铺石板路或小水池");
+        return;
+      }
+      const oldSid = state.soils[kid] || "grass";
+      if (oldSid === sid && !state.buildings[kid]) return;
+
+      // Return any replaced building or bought specialty tile back into inventory (zero waste!)
+      if (state.buildings[kid]) {
+        const oldBid = state.buildings[kid];
+        state.bldgInventory[oldBid] = (state.bldgInventory[oldBid] || 0) + 1;
+        delete state.buildings[kid];
+      }
+      if (kid !== "SPACE" && DATA.SOILS[oldSid] && DATA.SOILS[oldSid].buyable) {
+        state.tileInventory[oldSid] = (state.tileInventory[oldSid] || 0) + 1;
+      } else if (kid === "SPACE" && oldSid === "pond") {
+        state.tileInventory.pond = (state.tileInventory.pond || 0) + 1;
+      }
+
+      state.tileInventory[sid] = Math.max(0, (state.tileInventory[sid] || 0) - 1);
+      state.soils[kid] = sid;
+      if (state.tillHits) delete state.tillHits[kid];
+      resetPlotForKey(kid, true);
+      audio.playSfx("plant");
+      world.pressKey(kid, false);
+      world.celebrateTill(kid, sdef.shortName);
+      world.syncState(state);
+      if ((state.tileInventory[sid] || 0) <= 0) {
+        paintMode = pickNextEditTool();
+        world.setPaintMode(paintMode);
+      }
+      renderPaintBanner();
+      updateHud(); scheduleSave();
+      return;
+    }
+
+    if (paintMode.kind === "building") {
+      const bid = paintMode.id;
+      const bdef = DATA.BLDG_BY_ID[bid];
+      if (!bdef || (state.bldgInventory[bid] || 0) <= 0) return;
+      if (kid === "SPACE") { showToast("空格键不能放建筑"); return; }
+
+      if (state.buildings[kid]) {
+        const oldBid = state.buildings[kid];
+        state.bldgInventory[oldBid] = (state.bldgInventory[oldBid] || 0) + 1;
+      }
+      const oldSid = state.soils[kid] || "grass";
+      if (oldSid !== "path" && DATA.SOILS[oldSid] && DATA.SOILS[oldSid].buyable) {
+        state.tileInventory[oldSid] = (state.tileInventory[oldSid] || 0) + 1;
+      }
+
+      state.bldgInventory[bid] = Math.max(0, (state.bldgInventory[bid] || 0) - 1);
+      state.soils[kid] = "path";
+      state.buildings[kid] = bid;
+      delete state.plots[kid];
+      if (state.tillHits) delete state.tillHits[kid];
+      audio.playSfx("plant");
+      world.popCoins(kid, bdef.name);
+      world.syncState(state);
+      if ((state.bldgInventory[bid] || 0) <= 0) {
+        paintMode = pickNextEditTool();
+        world.setPaintMode(paintMode);
+      }
+      renderPaintBanner();
+      updateHud(); scheduleSave();
+      showToast("已放置 " + bdef.name);
+    }
   }
 
   // ── 6) Pointer, Hover Tooltips, Resize & Keyboard Input ──
@@ -716,7 +948,8 @@
     if (hit.kind === "orb") return 'ORB<span class="tip-sub">互动</span>';
     if (hit.kind === "landmark") {
       if (hit.landmark === "bouquet") return '花篮 · ' + state.basket.length + ' 枝<span class="tip-sub">点开扎花束</span>';
-      if (hit.landmark === "shop") return '花摊与风车<span class="tip-sub">花田与刷色</span>';
+      if (hit.landmark === "edit") return '风车<span class="tip-sub">编排与换位</span>';
+      if (hit.landmark === "shop") return '花摊商店<span class="tip-sub">买花土与建筑</span>';
       if (hit.landmark === "codex") return '玻璃温室<span class="tip-sub">图鉴与配方</span>';
       return "";
     }
@@ -732,9 +965,16 @@
       }
       if (hit.keyId === "SPACE") return '空格键<span class="tip-sub">洒水催花</span>';
       const bldg = state.buildings[hit.keyId] ? DATA.BLDG_BY_ID[state.buildings[hit.keyId]] : null;
-      if (bldg) return bldg.name + (paintMode && paintMode.kind === "building" && paintMode.id === bldg.id ? '<span class="tip-sub">再点收回</span>' : '');
-      const sdef = DATA.SOILS[state.soils[hit.keyId] || "ivory"];
+      if (bldg) return bldg.name + (paintMode && paintMode.kind === "pickup" ? '<span class="tip-sub">点击收回</span>' : '');
+      const sid = state.soils[hit.keyId] || "grass";
+      const sdef = DATA.SOILS[sid];
       if (paintMode) return keyLbl + ' · ' + (sdef ? sdef.shortName : "");
+      if (sid === "grass") {
+        const th = (state.tillHits && state.tillHits[hit.keyId]) || 0;
+        return th > 0
+          ? (keyLbl + ' · 开垦中 ' + th + '/' + TILL_HITS_REQUIRED + '<span class="tip-sub">再敲 1 下翻土</span>')
+          : (keyLbl + ' · 青草地<span class="tip-sub">敲 ' + TILL_HITS_REQUIRED + ' 下翻土开垦</span>');
+      }
       const plot = state.plots[hit.keyId];
       const fl = plot ? DATA.FLOWER_BY_ID[plot.flowerId] : null;
       if (!fl) return keyLbl + ' · ' + (sdef ? sdef.shortName : "");
@@ -768,14 +1008,9 @@
     const rect = canvas.getBoundingClientRect();
     world.lookAtPixel(e.clientX - rect.left, e.clientY - rect.top);
 
-    if (isBrushDragging && paintMode && paintMode.kind === "soil" && hit.kind === "key" && hit.keyId && hit.keyId !== lastPaintedKey) {
-      lastPaintedKey = hit.keyId;
-      applyPaintAtKey(hit.keyId, true);
-    }
-
     const tipHtml = formatHoverTipHtml(hit);
     const tKey = hit.kind + ":" + (hit.keyId || hit.landmark || "");
-    if (tipHtml && !isBrushDragging) {
+    if (tipHtml) {
       const immediate = !!(paintMode || heatmapOn || hit.kind === "landmark" || hit.kind === "orb");
       if (hoverTargetKey !== tKey) {
         hoverTargetKey = tKey;
@@ -809,8 +1044,6 @@
   });
 
   canvas.addEventListener("pointerleave", function () {
-    isBrushDragging = false;
-    lastPaintedKey = "";
     clearHoverTip();
     world.setHover(null);
   });
@@ -821,23 +1054,26 @@
     clearHoverTip();
     const hit = world.hitTest(e.clientX, e.clientY);
     pointerDownInfo = { x: e.clientX, y: e.clientY, hit: hit };
-    if (paintMode && paintMode.kind === "soil" && hit.kind === "key" && hit.keyId) {
-      isBrushDragging = true;
-      lastPaintedKey = hit.keyId;
-      applyPaintAtKey(hit.keyId, false);
-      return;
-    }
     if ((hit.kind === "rim" || hit.kind === "mini_drag" || hit.kind === "empty") && !paintMode) hostBeginDrag();
   });
-
-  window.addEventListener("pointerup", function () { isBrushDragging = false; lastPaintedKey = ""; });
 
   canvas.addEventListener("pointerup", function (e) {
     if (!pointerDownInfo) return;
     const dx = e.clientX - pointerDownInfo.x, dy = e.clientY - pointerDownInfo.y;
     const hit = pointerDownInfo.hit;
     pointerDownInfo = null;
-    if (paintMode && paintMode.kind === "soil") return;
+
+    // Support direct drag-to-swap between two keys in Edit Swap mode!
+    if (paintMode && paintMode.kind === "swap" && hit.kind === "key" && hit.keyId && Math.hypot(dx, dy) > 10) {
+      const dropHit = world.hitTest(e.clientX, e.clientY);
+      if (dropHit.kind === "key" && dropHit.keyId && dropHit.keyId !== hit.keyId) {
+        selectedEditKey = "";
+        world.setSelectedEditKey("");
+        swapTwoKeys(hit.keyId, dropHit.keyId);
+        renderPaintBanner();
+      }
+      return;
+    }
     if (Math.hypot(dx, dy) > 8) return;
 
     if (hit.kind === "mini") {
@@ -848,12 +1084,17 @@
     if (hit.kind === "orb") { world.pokeOrb(); audio.playSfx("ui"); return; }
     if (hit.kind === "landmark") {
       if (hit.landmark === "bouquet") sheets.open("bouquet", "compose");
-      else if (hit.landmark === "shop") sheets.open("garden", "styles");
+      else if (hit.landmark === "edit") {
+        const nextTool = pickNextEditTool();
+        enterPaintMode(nextTool.kind, nextTool.id);
+        audio.playSfx("ui");
+      }
+      else if (hit.landmark === "shop") sheets.open("garden", "tiles");
       else if (hit.landmark === "codex") sheets.open("codex", "flowers");
       return;
     }
     if (hit.kind === "key" && hit.keyId) {
-      if (paintMode) applyPaintAtKey(hit.keyId, false);
+      if (paintMode) applyPaintAtKey(hit.keyId);
       else handleKeyPulse(hit.keyId, false, false);
     }
   });
@@ -885,19 +1126,15 @@
   btnMiniExpand.onclick = function () { audio.playSfx("ui"); applyMiniModeUI(false, true); };
   btnMiniPin.onclick    = function () { audio.playSfx("ui"); toggleAlwaysOnTop(false); };
   btnMiniClose.onclick  = function () { audio.playSfx("ui"); hostHide(); };
+  if (btnPaintShop) btnPaintShop.onclick = function () { exitPaintMode(); sheets.open("garden", "tiles"); };
   btnPaintDone.onclick  = function () { audio.playSfx("ui"); exitPaintMode(); };
   btnSheetClose.onclick = sheets.close;
   sheetBackdrop.addEventListener("click", function (e) { if (e.target === sheetBackdrop) sheets.close(); });
 
-  btnOnboardAction.onclick = function () {
-    onboardOfferOpen = false;
-    onboardPill.hidden = true;
-    sheets.open("bouquet", "compose");
-  };
+  if (btnWelcomeStart) btnWelcomeStart.onclick = finishWelcomeCard;
   btnOnboardSkip.onclick = function () {
-    state.onboardDone = true;
-    onboardOfferOpen = false;
-    onboardPill.hidden = true;
+    state.onboardStep = "done";
+    syncOnboardingUI();
     updateHud(); scheduleSave();
   };
 
@@ -1035,13 +1272,14 @@
     setDetail: function (on) { state.detailMode = !!on; world.setDetailMode(!!on); updateHud(); },
     openSheet: function (w, s) { sheets.open(w, s); },
     closeSheet: function () { sheets.close(); },
-    enterPaint: function (sid) { enterPaintMode("soil", sid || "rose"); },
+    enterPaint: function (kind, id) { enterPaintMode(kind || "swap", id || ""); },
     exitPaint: function () { exitPaintMode(); },
-    applyPreset: applyGardenPreset,
+    resetFresh: resetGardenFresh,
     setDraft: sheets.setDraftForDebug,
     pokeOrb: function () { world.pokeOrb(); },
     tick: function (dt) { world.tick(dt || 0.0416); },
-    skipOnboard: function () { state.onboardDone = true; onboardOfferOpen = false; onboardPill.hidden = true; updateHud(); },
+    skipOnboard: function () { state.onboardStep = "done"; syncOnboardingUI(); updateHud(); },
+    finishWelcome: finishWelcomeCard,
     showTipAt: function (kid) {
       const r = world.getKeyRect(kid || "E");
       if (!r) return;

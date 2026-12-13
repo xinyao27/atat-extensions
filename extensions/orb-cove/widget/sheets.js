@@ -133,12 +133,6 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     }).join("");
   }
 
-  const PRESET_SWATCHES = {
-    monet: ["#e59285", "#efc862", "#8ab3e5", "#a1c482"],
-    hokkaido: ["#a1c482", "#e59285", "#efc862", "#8ab3e5"],
-    sunrise: ["#e59285", "#efc862", "#efc862", "#8ab3e5"],
-    kyoto: ["#96b47a", "#a1c482", "#8ab3e5", "#e59285"],
-  };
   const BLDG_SHORT_BUFF = {
     lantern: "生长 +30%",
     sprinkler: "自动浇水",
@@ -263,7 +257,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     ctx.onBeforeOpen();
     if (activeSheet === which && (toggleIfSame || !sub || activeSubTab === sub)) { close(); return; }
     activeSheet = which;
-    activeSubTab = sub || (which === "bouquet" ? "compose" : (which === "garden" ? "styles" : (which === "codex" ? "flowers" : "all")));
+    activeSubTab = sub || (which === "bouquet" ? "compose" : (which === "garden" ? "tiles" : (which === "codex" ? "flowers" : "all")));
     previewWrapId = ctx.getState().selectedWrap || "kraft";
     el.sheetEl.classList.toggle("compact", which === "settings");
     el.sheetBackdrop.hidden = false;
@@ -599,88 +593,127 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     el.sheetBody.appendChild(gal);
   }
 
-  // ── 2) 花田（风格与铺色 / 建筑与帽子）──
+  // ── 2) 商店（逐块购入彩花土与水池 / 建筑与装扮 — Keyboard Farm 养成节奏）──
   function renderGardenSheet() {
     const state = ctx.getState();
-    el.sheetTitle.textContent = "花田";
-    el.sheetSub.textContent = state.coins + " 金";
+    el.sheetTitle.textContent = "商店";
+    el.sheetSub.textContent = (state.coins || 0) + " 金";
     setTabs([
-      { id: "styles", label: "风格与铺色" },
-      { id: "bldgs",  label: "建筑与帽子" },
+      { id: "tiles", label: "地块" },
+      { id: "bldgs", label: "建筑与装扮" },
     ]);
 
-    if (activeSubTab === "styles") {
-      const g1 = document.createElement("div"); g1.className = "card-grid-4";
-      DATA.GARDEN_PRESETS.forEach(function (pr) {
-        const isCur = (state.activePreset || "monet") === pr.id && state.activePreset !== "";
-        const btn = document.createElement("button");
-        btn.className = "kf-card" + (isCur ? " active" : "");
-        const bars = (PRESET_SWATCHES[pr.id] || []).map(function (c) { return '<i style="background:' + c + '"></i>'; }).join("");
-        btn.innerHTML =
-          '<div class="preset-strip">' + bars + '</div>' +
-          '<div class="kf-card-name">' + pr.name + '</div>' +
-          '<span class="kf-card-price">' + (isCur ? '使用中' : '切换') + '</span>';
-        btn.onclick = function () {
-          ctx.applyGardenPreset(pr.id);
-          ctx.playSfx("plant");
-          ctx.showToast("已切换 · " + pr.name);
-          close();
-        };
-        g1.appendChild(btn);
-      });
-      el.sheetBody.appendChild(g1);
-
-      const g2 = document.createElement("div"); g2.className = "card-grid-3";
-      const brushCard = document.createElement("button");
-      brushCard.className = "kf-card";
-      brushCard.innerHTML =
-        '<div class="preset-strip" style="height:18px"><i style="background:#e59285"></i><i style="background:#efc862"></i><i style="background:#8ab3e5"></i><i style="background:#a1c482"></i></div>' +
-        '<div class="kf-card-name">自由刷色</div>' +
-        '<span class="kf-card-price primary">开始</span>';
-      brushCard.onclick = function () { ctx.enterPaintMode("soil", "rose"); };
-      g2.appendChild(brushCard);
-
-      ["star", "pond"].forEach(function (sid) {
+    if (activeSubTab === "tiles") {
+      const grid = document.createElement("div");
+      grid.className = "shop-tile-grid";
+      DATA.SHOP_SOIL_ORDER.forEach(function (sid) {
         const s = DATA.SOILS[sid];
-        const owned = !!state.unlockedSoils[sid];
+        if (!s || !s.buyable) return;
+        const prog = DATA.getUnlockProgress(s.unlock, state);
+        const bought = (state.tileBought && state.tileBought[sid]) || 0;
+        const inv = (state.tileInventory && state.tileInventory[sid]) || 0;
+        const price = DATA.getSoilTilePrice(sid, bought);
+        const nextPrice = price + (s.priceStep || 10);
+
         const card = document.createElement("button");
-        card.className = "kf-card";
+        card.className = "shop-tile-card";
+        card.disabled = !prog.unlocked;
+        card.title = prog.unlocked
+          ? (s.name + "：" + s.desc + " · 当前 " + price + " 金，下一块 " + nextPrice + " 金")
+          : (s.name + "：需累计" + prog.label + " " + prog.target + "（当前 " + prog.cur + "/" + prog.target + "）");
         card.innerHTML =
-          '<div class="preset-strip" style="height:18px"><i style="background:' + s.swatch + '"></i></div>' +
+          (inv > 0 ? '<span class="kf-card-badge">库存 ' + inv + '</span>' : '') +
+          '<div class="shop-tile-swatch" style="background:' + s.swatch + '"></div>' +
           '<div class="kf-card-name">' + s.shortName + '</div>' +
-          '<span class="kf-card-price' + (owned ? '' : ' primary') + '">' + (owned ? '铺设' : (s.price + '金')) + '</span>';
+          '<div class="kf-card-sub">' + (s.shortHint || "") + '</div>' +
+          (prog.unlocked
+            ? '<span class="kf-card-price primary">' + price + '金</span>'
+            : '<span class="shop-lock-pill">' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>');
+
         card.onclick = function () {
-          if (owned) { ctx.enterPaintMode("soil", sid); return; }
-          if (state.coins < s.price) { ctx.showToast("还差 " + (s.price - state.coins) + " 金"); return; }
-          state.coins -= s.price;
-          state.unlockedSoils[sid] = true;
-          ctx.playSfx("recipe");
+          if (!prog.unlocked) return;
+          if ((state.coins || 0) < price) {
+            ctx.showToast("还差 " + (price - (state.coins || 0)) + " 金");
+            return;
+          }
+          state.coins -= price;
+          if (!state.tileBought) state.tileBought = {};
+          if (!state.tileInventory) state.tileInventory = {};
+          state.tileBought[sid] = bought + 1;
+          state.tileInventory[sid] = inv + 1;
+          ctx.playSfx("plant");
           ctx.updateHud(); ctx.scheduleSave();
-          ctx.showToast("已解锁 " + s.shortName);
-          ctx.enterPaintMode("soil", sid);
+          ctx.showToast("购入 1 块" + s.shortName + "（库存 " + state.tileInventory[sid] + "）");
+          render();
         };
-        g2.appendChild(card);
+        grid.appendChild(card);
       });
-      el.sheetBody.appendChild(g2);
+      el.sheetBody.appendChild(grid);
+
+      // Stock summary & 1-click jump into inline Edit Mode!
+      const stockItems = [];
+      DATA.SHOP_SOIL_ORDER.forEach(function (sid) {
+        const cnt = (state.tileInventory && state.tileInventory[sid]) || 0;
+        if (cnt > 0) stockItems.push({ sid: sid, s: DATA.SOILS[sid], cnt: cnt });
+      });
+      const bar = document.createElement("div");
+      bar.className = "shop-stock-bar";
+      const listHtml = stockItems.length
+        ? stockItems.map(function (it) {
+            return '<span class="shop-stock-item"><i class="swatch-dot" style="background:' + it.s.swatch + '"></i>' + it.s.shortName + ' ×' + it.cnt + '</span>';
+          }).join("")
+        : '<span>打字自动翻土开垦；购入彩土后可铺到常用键位</span>';
+      bar.innerHTML =
+        '<div class="shop-stock-list">' + listHtml + '</div>' +
+        '<button id="btn-go-edit" class="atat-btn' + (stockItems.length ? ' primary' : '') + '">' + (stockItems.length ? '铺到花田 →' : '编排换位 →') + '</button>';
+      bar.querySelector("#btn-go-edit").onclick = function () {
+        if (stockItems.length) ctx.enterPaintMode("soil", stockItems[0].sid);
+        else ctx.enterPaintMode("swap", "");
+      };
+      el.sheetBody.appendChild(bar);
       return;
     }
 
     const g1 = document.createElement("div"); g1.className = "card-grid-5";
     DATA.BUILDINGS.forEach(function (b) {
-      const cur = ctx.countTotalBuilding(b.id);
-      const maxed = cur >= b.max;
+      const prog = DATA.getUnlockProgress(b.unlock, state);
+      const placed = ctx.countTotalBuilding(b.id);
+      const inv = (state.bldgInventory && state.bldgInventory[b.id]) || 0;
+      const ownedTotal = placed + inv;
+      const maxed = ownedTotal >= b.max;
       const card = document.createElement("button");
       card.className = "kf-card";
-      card.disabled = maxed;
+      card.disabled = !prog.unlocked || (maxed && inv === 0);
+      card.title = prog.unlocked
+        ? (b.name + "：" + b.desc)
+        : (b.name + "：需累计" + prog.label + " " + prog.target + "（当前 " + prog.cur + "/" + prog.target + "）");
+      let pillHtml = "";
+      if (!prog.unlocked) pillHtml = '<span class="shop-lock-pill">' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>';
+      else if (inv > 0) pillHtml = '<span class="kf-card-price primary">摆放 (' + inv + ')</span>';
+      else if (maxed) pillHtml = '<span class="kf-card-price">已满</span>';
+      else pillHtml = '<span class="kf-card-price primary">' + b.price + '金</span>';
+
       card.innerHTML =
-        '<span class="kf-card-badge">' + cur + '/' + b.max + '</span>' +
+        '<span class="kf-card-badge">' + ownedTotal + '/' + b.max + '</span>' +
         '<img src="' + b.sprite + '" alt="" />' +
         '<div class="kf-card-name">' + b.name.replace(/^(庭院|铜制|杉木|迷你|爬藤)/, "") + '</div>' +
         '<div class="kf-card-sub">' + (BLDG_SHORT_BUFF[b.id] || "") + '</div>' +
-        '<span class="kf-card-price' + (maxed ? '' : ' primary') + '">' + (maxed ? '已满' : (b.price + '金')) + '</span>';
+        pillHtml;
+
       card.onclick = function () {
+        if (!prog.unlocked) return;
+        if (inv > 0) {
+          ctx.enterPaintMode("building", b.id);
+          return;
+        }
         if (maxed) return;
-        if (state.coins < b.price) { ctx.showToast("还差 " + (b.price - state.coins) + " 金"); return; }
+        if ((state.coins || 0) < b.price) { ctx.showToast("还差 " + (b.price - (state.coins || 0)) + " 金"); return; }
+        state.coins -= b.price;
+        if (!state.bldgInventory) state.bldgInventory = {};
+        state.bldgInventory[b.id] = 1;
+        ctx.playSfx("plant");
+        ctx.updateHud(); ctx.scheduleSave();
+        ctx.showToast("已购入 " + b.name + "，点选键位摆放");
         ctx.enterPaintMode("building", b.id);
       };
       g1.appendChild(card);
@@ -746,11 +779,12 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         const fl = DATA.FLOWER_BY_ID[fid] || DATA.FLOWERS[0];
         const cnt = state.codexFlowers[fl.id] || 0;
         const sdef = DATA.SOILS[fl.soil];
+        const isStarter = fl.id === "chamomile" || fl.id === "tulip";
         right.innerHTML =
           '<img src="' + fl.sprite + '" alt="" style="' + (cnt === 0 ? 'filter:brightness(0.16);opacity:0.55' : '') + '" />' +
           '<div class="codex-detail-name">' + (cnt > 0 ? fl.name : "未发现") + '</div>' +
-          '<div class="codex-detail-meta">' + (sdef ? sdef.shortName : "") + (cnt > 0 ? (' · 已采 ' + cnt + ' 枝') : '') + '</div>' +
-          '<div class="codex-detail-note">' + (cnt > 0 ? fl.note : "铺设对应花土即可种出") + '</div>';
+          '<div class="codex-detail-meta">' + (isStarter ? '基础花土 / ' : '') + (sdef ? sdef.shortName : "") + (cnt > 0 ? (' · 已采 ' + cnt + ' 枝') : '') + '</div>' +
+          '<div class="codex-detail-note">' + (cnt > 0 ? fl.note : (isStarter ? "打字翻土开垦即可种出" : ("在商店购入「" + (sdef ? sdef.shortName : "") + "」后种出"))) + '</div>';
       }
 
       DATA.FLOWERS.forEach(function (fl) {
@@ -812,9 +846,12 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     row.className = "atat-row";
     const agCnt = state.agentRunsToday || 0;
     const agBonusPct = Math.min(100, agCnt * 12);
+    const tilledCnt = DATA.KEYBOARD_LAYOUT.filter(function (k) {
+      return k.id !== "SPACE" && state.soils[k.id] && state.soils[k.id] !== "grass";
+    }).length;
     row.innerHTML =
       '<div class="atat-row-left"><div class="atat-row-text"><div class="atat-row-name">键盘敲击热力图</div>' +
-      '<div class="atat-row-desc">今日 ' + state.dailyKeyPresses + ' 键 · 采摘 ' + state.totalHarvests + ' 枝 · 花束 ' + (state.totalBouquets || 0) + ' 束' + (agCnt > 0 ? (' · Agent 肥力 +' + agBonusPct + '%') : '') + '</div></div></div>' +
+      '<div class="atat-row-desc">已开垦 ' + tilledCnt + '/59 格 · 今日 ' + state.dailyKeyPresses + ' 键 · 采花 ' + state.totalHarvests + ' 枝' + (agCnt > 0 ? (' · Agent 肥力 +' + agBonusPct + '%') : '') + '</div></div></div>' +
       '<button class="atat-switch' + (ctx.isHeatmapOn() ? ' on' : '') + '" aria-label="热力图开关"></button>';
     row.querySelector("button").onclick = function () {
       ctx.playSfx("ui");
@@ -915,6 +952,31 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       };
       rightCol.appendChild(row);
     });
+
+    const resetRow = document.createElement("div");
+    resetRow.className = "atat-row";
+    resetRow.innerHTML = '<span class="atat-row-name">花田进度</span><button class="atat-btn danger-ghost" style="height:24px;font-size:11px">重新开荒</button>';
+    const rBtn = resetRow.querySelector("button");
+    let resetArmed = false;
+    let resetArmTimer = null;
+    rBtn.onclick = function () {
+      if (!resetArmed) {
+        resetArmed = true;
+        rBtn.textContent = "再点确认清空";
+        ctx.playSfx("ui");
+        if (resetArmTimer) clearTimeout(resetArmTimer);
+        resetArmTimer = setTimeout(function () {
+          resetArmed = false;
+          rBtn.textContent = "重新开荒";
+        }, 3200);
+        return;
+      }
+      if (resetArmTimer) clearTimeout(resetArmTimer);
+      ctx.playSfx("ui");
+      close();
+      ctx.resetGardenFresh();
+    };
+    rightCol.appendChild(resetRow);
 
     split.appendChild(leftCol);
     split.appendChild(rightCol);

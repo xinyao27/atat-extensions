@@ -112,56 +112,81 @@ window.ORB_COVE_DATA = (function () {
     });
   });
 
-  // ── 7 Sunlit Color-Coded Garden Soils (Each Color Grows Its Own Flower Family!) ──
+  // ── 9 Sunlit Garden Soils: Wild Grass -> Typed Tilled Loam + 7 Buyable Shop Tiles! ──
   const SOILS = {
+    grass: {
+      id: "grass", name: "青草地", shortName: "青草地", family: "未开垦草地", colorGroup: "none",
+      swatch: "#98bc74", budColor: 0x98bc74,
+      morningColor: 0x98bc74, goldenColor: 0xa6c072,
+      wild: true, plantable: false, buyable: false,
+      desc: "打字敲 2 下翻土开垦成基础花土",
+    },
+    loam: {
+      id: "loam", name: "基础花土", shortName: "花土", family: "田园野花", colorGroup: "starter",
+      swatch: "#d4b088", budColor: 0xf4d16c,
+      morningColor: 0xd6b28a, goldenColor: 0xdfb384,
+      wild: false, plantable: true, buyable: false,
+      desc: "开垦后的暖色花土，盛开洋甘菊与郁金香",
+    },
     rose: {
       id: "rose", name: "粉花土", shortName: "粉花土", family: "粉红暖花", colorGroup: "pink",
       swatch: "#e59285", budColor: 0xed8f88,
       morningColor: 0xe2b2a0, goldenColor: 0xe8b094,
-      plantable: true, free: true, price: 0,
+      plantable: true, buyable: true, basePrice: 50, priceStep: 10,
+      shortHint: "郁金香·芍药·山茶",
       desc: "盛开郁金香、芍药与山茶",
     },
     honey: {
       id: "honey", name: "黄花土", shortName: "黄花土", family: "明黄暖橙", colorGroup: "gold",
       swatch: "#efc862", budColor: 0xf5c852,
       morningColor: 0xebdcae, goldenColor: 0xf2d69b,
-      plantable: true, free: true, price: 0,
+      plantable: true, buyable: true, basePrice: 50, priceStep: 10,
+      shortHint: "洋甘菊·万寿菊·向日葵",
       desc: "盛开洋甘菊、万寿菊与向日葵",
     },
     indigo: {
       id: "indigo", name: "蓝花土", shortName: "蓝花土", family: "蓝紫冷花", colorGroup: "blue",
       swatch: "#8ab3e5", budColor: 0x8bb6ed,
       morningColor: 0xb4cde2, goldenColor: 0xbacbe0,
-      plantable: true, free: true, price: 0,
+      plantable: true, buyable: true, basePrice: 65, priceStep: 12,
+      unlock: { kind: "harvests", target: 6, label: "采花" },
+      shortHint: "无尽夏绣球·薰衣草",
       desc: "盛开无尽夏绣球与薰衣草",
     },
     ivory: {
       id: "ivory", name: "白花土", shortName: "白花土", family: "素白清雅", colorGroup: "white",
       swatch: "#a1c482", budColor: 0xf8f5eb,
       morningColor: 0xa6c586, goldenColor: 0xb4c982,
-      plantable: true, free: true, price: 0,
+      plantable: true, buyable: true, basePrice: 65, priceStep: 12,
+      unlock: { kind: "harvests", target: 8, label: "采花" },
+      shortHint: "白露铃兰",
       desc: "盛开白露铃兰与清雅草叶",
-    },
-    star: {
-      id: "star", name: "晨露星花土", shortName: "星花土", family: "晶莹星花", colorGroup: "star",
-      swatch: "#7ccde6", budColor: 0xbde8ff,
-      morningColor: 0xa2d0de, goldenColor: 0xaecfd8,
-      plantable: true, free: false, price: 240, unlockHarvests: 12,
-      desc: "滋养晶莹珍稀的晴露星花",
-    },
-    path: {
-      id: "path", name: "石板小路", shortName: "石板路", family: "庭院造景", colorGroup: "none",
-      swatch: "#96b47a", budColor: 0x96b47a,
-      morningColor: 0x93b66f, goldenColor: 0xa0ba6e,
-      plantable: false, free: true, price: 0,
-      desc: "青草与奶油石板小路，可自由装饰庭院",
     },
     pond: {
       id: "pond", name: "花园小水池", shortName: "小水池", family: "水景滋养", colorGroup: "none",
       swatch: "#6cb2ce", budColor: 0x94d4f2,
       morningColor: 0x72b4ce, goldenColor: 0x7ab4c6,
-      plantable: false, water: true, free: false, price: 160,
+      plantable: false, water: true, buyable: true, basePrice: 120, priceStep: 25,
+      unlock: { kind: "harvests", target: 12, label: "采花" },
+      shortHint: "周边生长 +20%",
       desc: "清澈浮莲小水池，让相邻花田生长加速",
+    },
+    star: {
+      id: "star", name: "晨露星花土", shortName: "星花土", family: "晶莹星花", colorGroup: "star",
+      swatch: "#7ccde6", budColor: 0xbde8ff,
+      morningColor: 0xa2d0de, goldenColor: 0xaecfd8,
+      plantable: true, buyable: true, basePrice: 180, priceStep: 35,
+      unlock: { kind: "bouquets", target: 3, label: "花束" },
+      shortHint: "珍稀晴露星花",
+      desc: "滋养晶莹珍稀的晴露星花",
+    },
+    path: {
+      id: "path", name: "石板小路", shortName: "石板路", family: "庭院造景", colorGroup: "none",
+      swatch: "#c7c0ae", budColor: 0x96b47a,
+      morningColor: 0x93b66f, goldenColor: 0xa0ba6e,
+      plantable: false, buyable: true, basePrice: 25, priceStep: 5,
+      shortHint: "庭院石板造景",
+      desc: "青草与奶油石板小路，可自由装饰庭院",
     },
   };
 
@@ -190,6 +215,8 @@ window.ORB_COVE_DATA = (function () {
     if (!FLOWERS_BY_SOIL[f.soil]) FLOWERS_BY_SOIL[f.soil] = [];
     FLOWERS_BY_SOIL[f.soil].push(f);
   });
+  // Freshly tilled loam grows approachable starter wildflowers (chamomile & coral tulip)
+  FLOWERS_BY_SOIL.loam = [FLOWER_BY_ID.chamomile, FLOWER_BY_ID.tulip];
 
   // ── 4 Bouquet Wrapping Styles (Layered Back + Flowers + Front Collar!) ──
   const WRAPS = [
@@ -320,79 +347,35 @@ window.ORB_COVE_DATA = (function () {
     };
   }
 
-  // ── 5 Functional 3D Garden Buildings (Placed on Any Stone-Path Tile!) ──
+  // ── 5 Functional 3D Garden Buildings (Unlocked by Milestones & Bought Individually!) ──
   const BUILDINGS = [
-    { id: "lantern",    name: "庭院石灯笼", price: 160, max: 4, model: "prop_stone_lantern.glb", sprite: "assets/garden_ui/bldg_lantern.png",    desc: "照料周边 8 格花田，生长速度 +30%" },
-    { id: "sprinkler",  name: "铜制洒水器", price: 240, max: 3, model: "prop_sprinkler.glb",     sprite: "assets/garden_ui/bldg_sprinkler.png",  desc: "每 4 秒自动给周边冷门键位浇水催花" },
-    { id: "beehive",    name: "杉木蜂蜜箱", price: 280, max: 3, model: "prop_beehive.glb",       sprite: "assets/garden_ui/bldg_beehive.png",    desc: "周边花田收获时 35% 概率额外多采 1 枝" },
-    { id: "greenhouse", name: "迷你玻璃花房", price: 340, max: 2, model: "prop_greenhouse.glb",    sprite: "assets/garden_ui/bldg_greenhouse.png", desc: "周边 8 格开出晨露稀有花概率翻倍" },
-    { id: "arch",       name: "爬藤花架拱门", price: 380, max: 2, model: "prop_flower_arch.glb",   sprite: "assets/garden_ui/bldg_arch.png",       desc: "整座花田售出花束价格 +15%" },
+    { id: "lantern",    name: "庭院石灯笼", price: 120, max: 4, unlock: { kind: "harvests", target: 10, label: "采花" }, model: "prop_stone_lantern.glb", sprite: "assets/garden_ui/bldg_lantern.png",    desc: "照料周边 8 格花田，生长速度 +30%" },
+    { id: "beehive",    name: "杉木蜂蜜箱", price: 200, max: 3, unlock: { kind: "bouquets", target: 2,  label: "花束" }, model: "prop_beehive.glb",       sprite: "assets/garden_ui/bldg_beehive.png",    desc: "周边花田收获时 35% 概率额外多采 1 枝" },
+    { id: "greenhouse", name: "迷你玻璃花房", price: 260, max: 2, unlock: { kind: "harvests", target: 25, label: "采花" }, model: "prop_greenhouse.glb",    sprite: "assets/garden_ui/bldg_greenhouse.png", desc: "周边 8 格开出晨露稀有花概率翻倍" },
+    { id: "arch",       name: "爬藤花架拱门", price: 320, max: 2, unlock: { kind: "bouquets", target: 5,  label: "花束" }, model: "prop_flower_arch.glb",   sprite: "assets/garden_ui/bldg_arch.png",       desc: "整座花田售出花束价格 +15%" },
+    { id: "sprinkler",  name: "铜制洒水器", price: 380, max: 3, unlock: { kind: "harvests", target: 40, label: "采花" }, model: "prop_sprinkler.glb",     sprite: "assets/garden_ui/bldg_sprinkler.png",  desc: "每 4 秒自动给周边冷门键位浇水催花" },
   ];
   const BLDG_BY_ID = {};
   BUILDINGS.forEach(function (b) { BLDG_BY_ID[b.id] = b; });
 
-  // ── 4 Curated Sunlit Flower-Field Blueprints (Wall-to-Wall Lush Blooms, Zero Rigid Keyboard Frame!) ──
-  function buildPreset(fn) {
-    const map = {};
-    KEYBOARD_LAYOUT.forEach(function (k) {
-      if (k.id === "SPACE") { map[k.id] = "path"; return; }
-      map[k.id] = fn(k);
-    });
-    return map;
+  const SHOP_SOIL_ORDER = ["rose", "honey", "indigo", "ivory", "pond", "star", "path"];
+
+  function getSoilTilePrice(soilId, boughtCount) {
+    const s = SOILS[soilId];
+    if (!s || !s.buyable) return 0;
+    return (s.basePrice || 50) + (boughtCount || 0) * (s.priceStep || 10);
   }
 
-  const GARDEN_PRESETS = [
-    {
-      id: "monet",
-      name: "莫奈花田",
-      desc: "左片珊瑚郁金香与芍药、中片明黄洋甘菊与向日葵、右片蓝紫绣球与薰衣草",
-      soils: buildPreset(function (k) {
-        if (k.id === "GRAVE" || k.id === "BKSP") return "path";
-        // Flowing painterly diagonal color waves across the whole field!
-        const wave = k.cx + k.r * 0.72;
-        if (k.r === 4) return k.cx < 4.0 ? "rose" : "indigo";
-        if (wave < 5.6) return "rose";
-        if (wave < 9.4) return "honey";
-        if (wave < 13.4) return "indigo";
-        return "ivory";
-      }),
-    },
-    {
-      id: "hokkaido",
-      name: "北海道花海",
-      desc: "像富良野花丘一样，四条色彩明快的彩虹花带横贯整片草坡",
-      soils: buildPreset(function (k) {
-        if (k.r === 0) return "ivory";
-        if (k.r === 1) return "rose";
-        if (k.r === 2) return "honey";
-        if (k.r === 3) return "indigo";
-        return k.cx < 4.0 ? "honey" : "rose";
-      }),
-    },
-    {
-      id: "sunrise",
-      name: "向阳花田",
-      desc: "满眼晴空向日葵、万寿菊与暖粉郁金香的南法阳光花坡",
-      soils: buildPreset(function (k) {
-        if (k.id === "GRAVE") return "path";
-        if (k.cx < 4.8) return "rose";
-        if (k.cx < 11.2) return "honey";
-        return k.r <= 1 ? "ivory" : "indigo";
-      }),
-    },
-    {
-      id: "kyoto",
-      name: "清雅白花园",
-      desc: "大片素白铃兰与奶油石板小径，斜斜点缀几丛红山茶与无尽夏绣球",
-      soils: buildPreset(function (k) {
-        if (["GRAVE","BKSP","T","G","B","O","L","DOT"].includes(k.id)) return "path";
-        if (["Q","W","E","R","A","S","D","F"].includes(k.id)) return "rose";
-        if (["I","P","J","K","N","M","COMMA"].includes(k.id)) return "indigo";
-        if (["4","5","6","7"].includes(k.id)) return "honey";
-        return "ivory";
-      }),
-    },
-  ];
+  function getUnlockProgress(rule, st) {
+    if (!rule) return { unlocked: true, cur: 0, target: 0, label: "" };
+    const cur = rule.kind === "bouquets" ? ((st && st.totalBouquets) || 0) : ((st && st.totalHarvests) || 0);
+    return {
+      unlocked: cur >= rule.target,
+      cur: Math.min(cur, rule.target),
+      target: rule.target,
+      label: rule.label || "",
+    };
+  }
 
   function hashKey(str) {
     let h = 2166136261;
@@ -410,7 +393,11 @@ window.ORB_COVE_DATA = (function () {
     return list[idx];
   }
 
-  const STARTER_SOILS = GARDEN_PRESETS[0].soils;
+  // Blank Meadow Start: every key starts as untouched wild green grass, except Spacebar stepping stones!
+  const STARTER_SOILS = {};
+  KEYBOARD_LAYOUT.forEach(function (k) {
+    STARTER_SOILS[k.id] = k.id === "SPACE" ? "path" : "grass";
+  });
 
   function shortFlowerName(fl) {
     if (!fl) return "";
@@ -433,7 +420,9 @@ window.ORB_COVE_DATA = (function () {
     NEIGHBORS: NEIGHBORS,
     ROW_KEYS: ROW_KEYS,
     SOILS: SOILS,
-    SOIL_ORDER: ["rose", "honey", "indigo", "ivory", "star", "path", "pond"],
+    SHOP_SOIL_ORDER: SHOP_SOIL_ORDER,
+    getSoilTilePrice: getSoilTilePrice,
+    getUnlockProgress: getUnlockProgress,
     FLOWERS: FLOWERS,
     FLOWER_BY_ID: FLOWER_BY_ID,
     FLOWERS_BY_SOIL: FLOWERS_BY_SOIL,
@@ -444,7 +433,6 @@ window.ORB_COVE_DATA = (function () {
     shortFlowerName: shortFlowerName,
     BUILDINGS: BUILDINGS,
     BLDG_BY_ID: BLDG_BY_ID,
-    GARDEN_PRESETS: GARDEN_PRESETS,
     STARTER_SOILS: STARTER_SOILS,
     pickFlowerForKey: pickFlowerForKey,
     ORB_HATS: ORB_HATS,

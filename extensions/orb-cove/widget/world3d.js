@@ -150,8 +150,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     miniGroup.add(c);
   });
 
-  // ── 4) Botanical Soil Materials ──
+  // ── 4) Botanical Soil Materials (Wild Grass Shades + Fresh Tilled Loam + Buyable Flower Soils) ──
   const SOIL_STYLE = {
+    grass:  { morning: 0x9ac074, golden: 0xa7c270, water: false, rough: 0.90, bump: 0.012 },
+    grassL: { morning: 0xa5ca7e, golden: 0xb1ca7a, water: false, rough: 0.90, bump: 0.012 },
+    grassD: { morning: 0x8db468, golden: 0x9bb666, water: false, rough: 0.91, bump: 0.012 },
+    loam:   { morning: 0xd8b288, golden: 0xe0b282, water: false, rough: 0.85, bump: 0.012 },
     rose:   { morning: 0xdfb4a4, golden: 0xe6af94, water: false, rough: 0.84, bump: 0.008 },
     honey:  { morning: 0xe8daae, golden: 0xf0d49a, water: false, rough: 0.84, bump: 0.008 },
     indigo: { morning: 0xb6cee0, golden: 0xbeccd8, water: false, rough: 0.84, bump: 0.008 },
@@ -160,6 +164,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     path:   { morning: 0x94b670, golden: 0xa2ba70, water: false, rough: 0.88, bump: 0.010 },
     pond:   { morning: 0x6cb2cd, golden: 0x76b4c4, water: true, opacity: 0.88, bedM: 0x487a92, bedG: 0x527d8e, emitM: 0xeef9ff, emitG: 0xfff3d8, emitStrM: 0.28, emitStrG: 0.25 },
   };
+
+  function getGrassMatKey(k) {
+    const h = (k.r * 7 + Math.round(k.x * 3)) % 5;
+    if (h === 0 || h === 3) return "grassL";
+    if (h === 2) return "grassD";
+    return "grass";
+  }
 
   const soilWaterMats = {};
   const soilBedMats = {};
@@ -181,7 +192,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       });
       soilBedMats[sid] = new THREE.MeshStandardMaterial({ color: s.bedM, roughness: 0.88 });
     } else {
-      const landTex = (sid === "path" || sid === "ivory") ? TEX.mossTurfTex : TEX.soilGrainTex;
+      const landTex = (sid === "path" || sid === "ivory" || sid === "grass" || sid === "grassL" || sid === "grassD") ? TEX.mossTurfTex : TEX.soilGrainTex;
       soilLandMats[sid] = new THREE.MeshStandardMaterial({
         color: s.morning,
         roughness: s.rough,
@@ -204,6 +215,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   const BED_TOP_Y = 0.138;
   const steppingStoneMats = [];
   const landmarkNodes = [];
+  const borderFlowerNodes = [];
 
   function loadAllKeyGeos() {
     const tasks = [];
@@ -258,7 +270,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       pivot.position.set(wx, KEY_PIVOT_Y, wz);
       keysGroup.add(pivot);
 
-      const mainMesh = new THREE.Mesh(worldUvGeo, soilLandMats.ivory);
+      const mainMesh = new THREE.Mesh(worldUvGeo, soilLandMats.grass);
       mainMesh.scale.set(1.01, BED_SCALE_Y, 1.01);
       mainMesh.castShadow = false;
       mainMesh.receiveShadow = true;
@@ -374,7 +386,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     }
 
     mountLandmark("assets/models3d/garden/prop_greenhouse.glb",    "codex",   [-5.48, 0.26, -3.08], 1.28,  0.12, false, [1.45, 1.35, 1.35]);
-    mountLandmark("assets/models3d/garden/prop_windmill.glb",      "shop",    [ 1.55, 0.26, -3.10], 1.38, -0.06, true,  [1.40, 1.65, 1.40]);
+    mountLandmark("assets/models3d/garden/prop_windmill.glb",      "edit",    [ 1.55, 0.26, -3.10], 1.38, -0.06, true,  [1.40, 1.65, 1.40]);
     mountLandmark("assets/models3d/garden/prop_flower_stall.glb",  "shop",    [ 5.16, 0.26, -3.06], 1.24, -0.10, false, [1.50, 1.45, 1.35]);
     mountLandmark("assets/models3d/garden/prop_flower_basket.glb", "bouquet", [ 1.44, 0.312, 2.04], 1.38,  0.22, false, [1.15, 0.95, 1.15]);
 
@@ -397,7 +409,10 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         c.scale.setScalar(acc.sc);
         c.rotation.y = i * 0.95;
         enableShadows(c, true, false);
+        c.visible = false;
         borderDecorGroup.add(c);
+        borderFlowerNodes.push({ node: c, reqHarvests: (i + 1) * 3 });
+        if (stateRef) c.visible = !heatmapMode && ((stateRef.totalHarvests || 0) >= (i + 1) * 3);
       });
     });
 
@@ -645,6 +660,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   let detailMode = false;
   let heatmapMode = false;
   let paintMode = null;
+  let guideKeyId = "";
+  let selectedEditKeyId = "";
   let hoveredKeyId = "";
   let hoveredLandmark = "";
   let stateRef = null;
@@ -727,7 +744,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   }
 
   function getKeySoilId(kid) {
-    return (stateRef && stateRef.soils && stateRef.soils[kid]) || DATA.STARTER_SOILS[kid] || "ivory";
+    return (stateRef && stateRef.soils && stateRef.soils[kid]) || DATA.STARTER_SOILS[kid] || "grass";
   }
   function getKeyBuildingId(kid) {
     return (stateRef && stateRef.buildings && stateRef.buildings[kid]) || "";
@@ -752,23 +769,41 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const kn = keyNodes[k.id];
       if (!kn) return;
       const sid = getKeySoilId(k.id);
-      const sdef = DATA.SOILS[sid] || DATA.SOILS.ivory;
-      const st = SOIL_STYLE[sid] || SOIL_STYLE.ivory;
+      const sdef = DATA.SOILS[sid] || DATA.SOILS.grass;
+      const matKey = sid === "grass" ? getGrassMatKey(k) : sid;
+      const st = SOIL_STYLE[matKey] || SOIL_STYLE.grass;
       const bldgId = getKeyBuildingId(k.id);
       const plot = getPlotState(k.id);
+      const tillStep = (sid === "grass" && stateRef && stateRef.tillHits && stateRef.tillHits[k.id]) || 0;
 
-      // 1) Soil bed + stepping stones / lotus decor
+      // 1) Soil bed + stepping stones / lotus / wild meadow tuft decor
       if (kn.curSoil !== sid) {
         kn.curSoil = sid;
         kn.bedPlate.visible = !!st.water;
         if (st.water) {
-          kn.mainMesh.material = soilWaterMats[sid];
-          kn.bedPlate.material = soilBedMats[sid];
+          kn.mainMesh.material = soilWaterMats[matKey];
+          kn.bedPlate.material = soilBedMats[matKey];
         } else {
-          kn.mainMesh.material = soilLandMats[sid];
+          kn.mainMesh.material = soilLandMats[matKey];
         }
         while (kn.decorMount.children.length) kn.decorMount.remove(kn.decorMount.children[0]);
-        if (sid === "pond") {
+        if (sid === "grass") {
+          // Subtle scattered wild meadow clover tufts on ~20% of untouched grass keys
+          if ((k.r * 7 + Math.round(k.x * 3)) % 5 === 0) {
+            function mountWildTuft(tg) {
+              if (!tg || kn.curSoil !== "grass") return;
+              const tc = tg.clone(true);
+              tc.position.set(((k.r % 2) ? 0.16 : -0.16), 0, ((k.x % 2) ? -0.10 : 0.10));
+              tc.scale.setScalar(0.76);
+              tc.rotation.y = kn.phase * 0.9;
+              tc.traverse(function (o) { if (o.isMesh) { o.userData.hitKind = "key"; o.userData.keyId = k.id; } });
+              kn.decorMount.add(tc);
+            }
+            const readyT = getLoadedGlb("assets/models3d/garden/prop_meadow_tuft.glb");
+            if (readyT) mountWildTuft(readyT);
+            else loadGlb("assets/models3d/garden/prop_meadow_tuft.glb").then(mountWildTuft);
+          }
+        } else if (sid === "pond") {
           loadGlb("assets/models3d/prop_lotus.glb").then(function (lg) {
             if (!lg || kn.curSoil !== "pond") return;
             const spots = k.id === "SPACE"
@@ -856,11 +891,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
       kn.bldgMount.visible = !heatmapMode;
 
-      // 4) Multi-cluster 3D flowers
+      // 4) Multi-cluster 3D flowers (plus half-tilled earth mound on 1st grass press!)
       let wantPlantGlb = "";
       let budTint = sdef.budColor || 0xe8d8c8;
       let wantDew = false;
-      if (!heatmapMode && sdef.plantable && !bldgId && plot) {
+      if (!heatmapMode && !bldgId && sid === "grass" && tillStep > 0) {
+        wantPlantGlb = "assets/models3d/garden/stage_seed.glb";
+      } else if (!heatmapMode && sdef.plantable && !bldgId && plot) {
         const stg = plot.stage || 0;
         const fl = DATA.FLOWER_BY_ID[plot.flowerId];
         if (stg <= 0) wantPlantGlb = "assets/models3d/garden/stage_seed.glb";
@@ -954,12 +991,17 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         kn.mainMesh.visible = true;
         kn.legPlane.visible = true;
         kn.bedPlate.visible = !!st.water;
-        kn.mainMesh.material = st.water ? soilWaterMats[sid] : soilLandMats[sid];
+        kn.mainMesh.material = st.water ? soilWaterMats[matKey] : soilLandMats[matKey];
       }
     });
 
     HEAT.floorMesh.visible = heatmapMode;
     if (heatmapMode) HEAT.updateFloor(stateRef ? stateRef.keyPresses : null, maxHeat);
+
+    const harvCnt = (stateRef && stateRef.totalHarvests) || 0;
+    for (let bi = 0; bi < borderFlowerNodes.length; bi++) {
+      borderFlowerNodes[bi].node.visible = !heatmapMode && harvCnt >= borderFlowerNodes[bi].reqHarvests;
+    }
 
     for (let li = 0; li < landmarkNodes.length; li++) {
       const lm = landmarkNodes[li];
@@ -1115,18 +1157,26 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
 
       if (!heatmapMode) {
-        const baseOp = detailMode ? 0.92 : 0.16;
+        const isGuide = !!(guideKeyId && guideKeyId === k.id);
+        const baseOp = (detailMode || isGuide) ? 0.94 : 0.16;
         kn.legMat.opacity = Math.min(0.98, baseOp + kn.pulse * 0.55 + kn.hover * 0.42);
-        if (kn.legMat.depthTest === detailMode) {
-          kn.legMat.depthTest = !detailMode;
+        const wantFront = detailMode || isGuide;
+        if (kn.legMat.depthTest === wantFront) {
+          kn.legMat.depthTest = !wantFront;
           kn.legMat.needsUpdate = true;
         }
-        kn.legPlane.position.y = BED_TOP_Y + (detailMode ? 0.12 : 0.012);
+        kn.legPlane.position.y = BED_TOP_Y + (wantFront ? 0.12 : 0.012);
       }
 
       if (kn.aiPulse > 0.02) {
         kn.underglowMat.color.setHex(0x4d9eff);
         kn.underglowMat.opacity = kn.aiPulse * 0.36;
+      } else if (selectedEditKeyId && selectedEditKeyId === k.id) {
+        kn.underglowMat.color.setHex(0x256bff);
+        kn.underglowMat.opacity = 0.62;
+      } else if (guideKeyId && guideKeyId === k.id && !heatmapMode) {
+        kn.underglowMat.color.setHex(0x3b82ff);
+        kn.underglowMat.opacity = 0.54 + 0.24 * Math.sin(simTime * 4.4);
       } else if (highlightSet[k.id] || (paintMode && kn.hover > 0.08)) {
         kn.underglowMat.color.setHex(0x256bff);
         kn.underglowMat.opacity = 0.50;
@@ -1306,6 +1356,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     setDetailMode: function (on) { detailMode = !!on; },
     setHeatmap: function (on) { heatmapMode = !!on; applyThemeColors(); updateCamera(); syncVisualState(); },
     setPaintMode: function (pm) { paintMode = pm || null; },
+    setGuideKey: function (kid) { guideKeyId = kid || ""; },
+    setSelectedEditKey: function (kid) { selectedEditKeyId = kid || ""; },
     setAiActive: function (on) {
       aiActive = !!on;
       if (aiActive && aiBlend < 0.2) aiBlend = 1.0;
@@ -1414,17 +1466,33 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       spawnRipple3d(fx, fz, 0x7cd8ff, 1.35, 0.72, 0.34);
       if (label) popHtmlText(label, new THREE.Vector3(fx, 1.38, fz), "#b8f5c8");
     },
+    celebrateTillStep: function (kid) {
+      if (isMini) return;
+      const kn = keyNodes[kid];
+      if (!kn) return;
+      spawnMotes3d(kn.wx, 0.50, kn.wz, 3, 0xd8b88c);
+    },
+    celebrateTill: function (kid, label) {
+      heroOrb.hop(1.35);
+      heroOrb.nudgeProp(1.1);
+      if (isMini) return;
+      const kn = keyNodes[kid];
+      if (!kn) return;
+      kn.plantScale = 0.56;
+      kn.plantScaleVel = 5.8;
+      spawnRipple3d(kn.wx, kn.wz, 0xfff8e2, 1.32, 0.62, 0.40);
+      spawnMotes3d(kn.wx, 0.58, kn.wz, 7, 0xfffdf6);
+      if (label) popHtmlText(label, new THREE.Vector3(kn.wx, 1.06, kn.wz), "#fff6da");
+    },
     triggerFertilizerShower: function (label) {
       heroOrb.celebrate(true);
       miniOrb.celebrate(true);
       if (isMini) return;
       DATA.KEYBOARD_LAYOUT.forEach(function (k, idx) {
         const kn = keyNodes[k.id];
-        if (!kn) return;
-        kn.plantScaleVel += 2.6 + (idx % 3) * 0.6;
-        if (idx % 3 === 0) {
-          spawnMotes3d(kn.wx, 0.65, kn.wz, 2, (idx % 2 === 0) ? 0x9cf0b8 : 0xffe494);
-        }
+        if (!kn || !(stateRef && stateRef.plots && stateRef.plots[k.id])) return;
+        kn.plantScaleVel += 2.8 + (idx % 3) * 0.6;
+        spawnMotes3d(kn.wx, 0.65, kn.wz, 2, (idx % 2 === 0) ? 0x9cf0b8 : 0xffe494);
       });
       spawnRipple3d(0, 0, 0x9ef2ba, 4.6, 0.92, 0.28);
       if (label) popHtmlText(label, new THREE.Vector3(0, 1.42, 0.2), "#ffe69c");
