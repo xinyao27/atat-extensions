@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>花风湾 · Orb Bloom</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="root" class="stage">
+    <canvas id="world-canvas" aria-label="花风湾 3D 专注漫步微缩花田"></canvas>
+    <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+    <!-- True 3D Mini Mode: Single Sleek AtAt Liquid Glass Counter & Live Bloom Pill -->
+    <div id="mini-dock" class="mini-dock" hidden>
+      <div id="mini-counter" class="mini-pill" title="今日敲键次数 · 按住拖动位置">
+        <span id="mini-ai-dot" class="mini-ai-dot" title="AI 搭档正在帮浇花" hidden></span>
+        <span class="mini-pill-dot" aria-hidden="true"></span>
+        <span class="mini-pill-lbl">今日</span>
+        <span id="mini-counter-val" class="mini-counter-val">0</span>
+        <div id="mini-bloom" class="mini-bloom" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- Mini Mode Utility Pill (Expand / Pin / Hide) -->
+    <div id="mini-controls" class="mini-controls" hidden>
+      <button id="btn-mini-expand" class="atat-mini-btn" title="展开完整花田" aria-label="展开">
+        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 3H3v3M3 3l4.5 4.5M10 13h3v-3M13 13l-4.5-4.5"/>
+        </svg>
+      </button>
+      <button id="btn-mini-pin" class="atat-mini-btn" title="窗口置顶" aria-label="置顶">
+        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5.5 2.5h5M6.3 2.5l-.6 4.2-1.8 2.1h8.2l-1.8-2.1-.6-4.2M8 8.8v5"/>
+        </svg>
+      </button>
+      <button id="btn-mini-close" class="atat-mini-btn danger" title="隐藏窗口" aria-label="隐藏">
+        <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+          <path d="M4 4l8 8M12 4l-8 8"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Bottom-Left Minimal Coin & Drag Handle Pill (Hold & Drag to Move Window!) -->
+    <div id="coin-dock" class="coin-dock" title="按住拖动窗口位置">
+      <i class="coin-dot" aria-hidden="true"></i>
+      <span id="hud-coins" class="coin-val">180 金</span>
+      <span id="hud-ai" class="atat-ai-mark" title="AtAt AI 搭档正在自动浇花采摘" hidden><i class="ai-live-dot"></i>AI 浇花中</span>
+    </div>
+
+    <!-- Single Ultra-Minimal Right AtAt Liquid Glass Rail: ONLY 5 Essential Desktop-Widget Controls! -->
+    <!-- All gameplay lives naturally on the 3D meadow landmarks: 花篮(花艺台) / 花摊与风车(花田刷色) / 玻璃温室(图鉴) -->
+    <nav id="rail-right" class="atat-rail rail-right" aria-label="桌面控制">
+      <button id="btn-mini" class="rail-btn" data-tip="迷你模式" aria-label="迷你模式">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="3" width="11" height="10" rx="2"/>
+          <rect x="7.5" y="7.8" width="4.2" height="3.2" rx="0.8" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+
+      <button id="btn-pin" class="rail-btn" data-tip="窗口置顶" aria-label="窗口置顶">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5.4 2.4h5.2M6.2 2.4l-.6 4.3-1.8 2.1h8.4l-1.8-2.1-.6-4.3M8 8.8v4.8"/>
+        </svg>
+      </button>
+
+      <button id="btn-resize" class="rail-btn resize-btn" data-tip="拖动缩放 · 点击切大小" aria-label="缩放窗口">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 3h3v3M13 3L8.8 7.2M6 13H3v-3M3 13l4.2-4.2"/>
+        </svg>
+      </button>
+
+      <button id="btn-settings" class="rail-btn" data-tip="设置" aria-label="设置">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="2.2"/>
+          <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1"/>
+        </svg>
+      </button>
+
+      <span class="rail-sep" aria-hidden="true"></span>
+
+      <button id="btn-close" class="rail-btn danger" data-tip="隐藏窗口" aria-label="隐藏窗口">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/>
+        </svg>
+      </button>
+    </nav>
+
+    <!-- Inline Top Garden Paint Capsule (Brush-Drag Paint Soil Colors!) -->
+    <div id="paint-banner" class="atat-selection-bar paint-pill" hidden>
+      <div id="paint-swatches" class="paint-swatches"></div>
+      <span class="atat-sep" aria-hidden="true"></span>
+      <span id="paint-text" class="atat-coin-readout">拖拽刷色</span>
+      <button id="btn-paint-done" class="atat-pill-primary">完成</button>
+    </div>
+
+    <!-- Inline Top Heatmap Stats & Ceramic Legend Capsule (Shown Only When Heatmap Is Active!) -->
+    <div id="heat-banner" class="atat-selection-bar paint-pill" hidden>
+      <span id="heat-stats" class="atat-coin-readout">今日 0 键</span>
+      <span class="atat-sep" aria-hidden="true"></span>
+      <div class="heat-legend" aria-label="热力图色阶">
+        <span>少</span>
+        <i style="background:#d8e4d8"></i>
+        <i style="background:#84c0a0"></i>
+        <i style="background:#f0be52"></i>
+        <i style="background:#e87238"></i>
+        <i style="background:#cc3430"></i>
+        <span>多</span>
+      </div>
+      <span class="atat-sep" aria-hidden="true"></span>
+      <button id="btn-heat-done" class="atat-pill-primary">完成</button>
+    </div>
+
+    <!-- Non-Intrusive Cold-Open Onboarding Pill -->
+    <div id="onboard-pill" class="atat-selection-bar onboard-pill" hidden>
+      <span id="onboard-text" class="onboard-text">敲 3 下键盘采花</span>
+      <span id="onboard-dots" class="onboard-dots">
+        <i class="ob-dot"></i><i class="ob-dot"></i><i class="ob-dot"></i>
+      </span>
+      <button id="btn-onboard-action" class="atat-pill-primary" hidden>去扎花束</button>
+      <button id="btn-onboard-skip" class="onboard-skip">跳过</button>
+    </div>
+
+    <!-- Whisper Hover Tooltip -->
+    <div id="hover-tip" class="atat-tooltip" hidden></div>
+
+    <!-- Soft Floating Toast -->
+    <div id="toast" class="atat-toast" hidden></div>
+
+    <!-- Authentic AtAt ModelPickerPanel Popover Sheet -->
+    <div id="sheet-backdrop" class="atat-backdrop" hidden>
+      <section id="sheet" class="atat-panel" role="dialog" aria-modal="true">
+        <header class="atat-panel-head">
+          <div class="atat-head-left">
+            <h2 id="sheet-title" class="atat-head-title">花艺台</h2>
+            <span id="sheet-sub" class="atat-head-sub"></span>
+          </div>
+          <div id="sheet-tabs" class="atat-dial" hidden></div>
+          <button id="btn-sheet-close" class="atat-close-btn" aria-label="关闭">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <path d="M4 4l8 8M12 4l-8 8"/>
+            </svg>
+          </button>
+        </header>
+        <div class="atat-hairline"></div>
+        <div id="sheet-body" class="atat-panel-body"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="vendor/three-orb.js"></script>
+  <script src="data.js"></script>
+  <script src="world3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

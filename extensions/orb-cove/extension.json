@@ -1,0 +1,36 @@
+{
+  "identifier": "orb-cove",
+  "name": {
+    "en": "Orb Bloom",
+    "zh-hans": "花风湾"
+  },
+  "description": {
+    "en": "A sunlit miniature 60-key Focus-Walk botanical flower field floating on your desktop: color-coded soil beds grow matching 3D flowers as you type, arrange custom bouquets from your harvest, and garden live alongside your AtAt AI buddy.",
+    "zh-hans": "漂浮在桌面的专注漫步风 3D 微缩花田：不同颜色花土长出对应色系立体花卉，敲字即松土绽放，自由搭配专属花束与千人千面庭院风格，AtAt AI 搭档自动提篮帮浇花。"
+  },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minimumAppVersion": "2.7.0",
+  "author": "@@",
+  "entitlements": [
+    "keyboardPulse",
+    "tasksRead",
+    "network"
+  ],
+  "networkHosts": [
+    "api.open-meteo.com",
+    "geocoding-api.open-meteo.com"
+  ],
+  "desktopWidget": {
+    "entry": "widget/index.html",
+    "title": {
+      "en": "Orb Bloom",
+      "zh-hans": "花风湾"
+    },
+    "defaultWidth": 860,
+    "defaultHeight": 378,
+    "minWidth": 220,
+    "minHeight": 68,
+    "alwaysOnTop": false
+  }
+}

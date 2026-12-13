@@ -1,0 +1,5 @@
+All micro-SFX (`zen_*.m4a`) are mastered from the uisfx zen pack by Romain Simon:
+https://github.com/romainsimon/uisfx
+Dedicated to the public domain under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+
+`bgm_day.m4a` is original studio audio generated via AtAt (`atat music`).

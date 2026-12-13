@@ -26,6 +26,7 @@ const ENTITLEMENTS = new Set([
   "favoritesRead",
   "capturesRead",
   "tasksRead",
+  "keyboardPulse",
   "app.read",
   "app.control",
 ]);
@@ -114,6 +115,7 @@ const ROOT_FIELDS = new Set([
   "options",
   "views",
   "panel",
+  "desktopWidget",
   "reads",
 ]);
 const LISTING_CATEGORIES = new Set([

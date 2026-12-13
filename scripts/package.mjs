@@ -90,6 +90,21 @@ try {
       if (!item.isFile() || !item.name.endsWith(".png") || directoryOnlyAssets.has(item.name)) continue;
       await copyFile(join(source, item.name), join(packageDirectory, item.name));
     }
+    if (manifest.desktopWidget && manifest.desktopWidget.entry) {
+      async function copyDirRecursive(srcDir, dstDir) {
+        await mkdir(dstDir, { recursive: true });
+        for (const entry of await readdir(srcDir, { withFileTypes: true })) {
+          const s = join(srcDir, entry.name);
+          const d = join(dstDir, entry.name);
+          if (entry.isDirectory()) await copyDirRecursive(s, d);
+          else await copyFile(s, d);
+        }
+      }
+      const widgetRootDir = dirname(manifest.desktopWidget.entry).split("/")[0];
+      if (widgetRootDir && widgetRootDir !== ".") {
+        await copyDirRecursive(join(source, widgetRootDir), join(packageDirectory, widgetRootDir));
+      }
+    }
     const packageEntries = await normalizedEntries(packageDirectory);
     await utimes(packageDirectory, NORMALIZED_DATE, NORMALIZED_DATE);
     const archiveName = `${identifier}-${manifest.version}.atatextension`;

@@ -1,0 +1,745 @@
+/* Orb Bloom (花风湾) — Authentic AtAt Liquid Glass Design System
+ * Exact tokens measured from packages/atat-ui/src/glass/liquid-glass.css,
+ * selection/selection-bar.css, and chat/model-picker.css:
+ * - Dark Liquid Glass: rgb(40 40 42 / .75), blur(4px) saturate(2.8), --atat-glass-rim
+ * - Popover Panel: rgb(24 24 26 / .94), borderless hover rows + 0.5px hairlines
+ * - Reading Ramp: #fff / rgb(255 255 255 / .72) / rgb(255 255 255 / .55)
+ * - Single Brand Accent: #256BFF (reserved strictly for active / primary states)
+ */
+:root {
+  --atat-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --atat-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --atat-accent: #256BFF;
+  --atat-accent-hover: #3B7BFF;
+
+  --atat-glass-fill: rgb(40 40 42 / .75);
+  --atat-glass-backdrop: blur(6px) saturate(2.6);
+  --atat-glass-rim:
+    inset 0 0 0 .55px rgb(0 0 0 / .66),
+    0 0 0 .2px rgb(0 0 0 / .72),
+    inset 0 0 1px 1.4px rgb(255 255 255 / .085);
+  --atat-glass-shadow:
+    0 0 4px rgb(0 0 0 / .05),
+    0 1px 3px rgb(0 0 0 / .10),
+    0 6px 22px rgb(0 0 0 / .22);
+
+  --atat-panel-bg: rgb(24 24 26 / .94);
+  --atat-panel-shadow:
+    inset 0 0 0 .5px rgb(255 255 255 / .14),
+    inset 0 1px 1.5px rgb(255 255 255 / .08),
+    0 16px 36px -4px rgb(0 0 0 / .6),
+    0 6px 14px rgb(0 0 0 / .4);
+
+  --atat-text-primary: #fff;
+  --atat-text-secondary: rgb(255 255 255 / .72);
+  --atat-text-tertiary: rgb(255 255 255 / .52);
+  --atat-hairline: rgb(255 255 255 / .10);
+  --atat-row-hover: rgb(255 255 255 / .08);
+  --atat-slot-hover: rgb(255 255 255 / .16);
+  --atat-slot-hover-rim: inset 0 0 0 1px rgb(255 255 255 / .22);
+  --atat-slot-pressed: rgb(255 255 255 / .30);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: var(--atat-font);
+  color: var(--atat-text-primary);
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+
+#world-canvas {
+  display: block; width: 100%; height: 100%;
+  cursor: default; position: relative; z-index: 2;
+}
+
+.fx-layer {
+  position: absolute; inset: 0; pointer-events: none; z-index: 12; overflow: hidden;
+}
+
+.fx-float-text {
+  position: absolute; transform: translate(-50%, -50%);
+  padding: 2.5px 8px; border-radius: 9px;
+  background: rgb(26 28 32 / .82);
+  -webkit-backdrop-filter: blur(6px) saturate(1.8); backdrop-filter: blur(6px) saturate(1.8);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .20), 0 3px 10px rgb(0 0 0 / .24);
+  font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: fxFloatUp 1.12s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes fxFloatUp {
+  0%   { opacity: 0; transform: translate(-50%, -10%) scale(0.92); }
+  18%  { opacity: 1; transform: translate(-50%, -55%) scale(1.0); }
+  78%  { opacity: 1; transform: translate(-50%, -115%) scale(1.0); }
+  100% { opacity: 0; transform: translate(-50%, -150%) scale(0.96); }
+}
+
+.fx-coin-fly {
+  position: absolute; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff3c0, #eab949);
+  box-shadow: 0 0 6px rgb(246 206 106 / .65);
+  pointer-events: none;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.56s ease;
+}
+
+/* ── True 3D Mini Mode: Single Unified AtAt Liquid Glass Capsule ── */
+.mini-dock {
+  position: absolute; left: 16px; bottom: 8px;
+  display: flex; align-items: center;
+  z-index: 14;
+}
+.mini-dock[hidden] { display: none !important; }
+
+.mini-pill {
+  height: 20px; padding: 0 7.5px; border-radius: 10px;
+  background: rgb(32 34 38 / .72);
+  -webkit-backdrop-filter: blur(10px) saturate(2.2);
+  backdrop-filter: blur(10px) saturate(2.2);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .22), 0 3px 10px rgb(0 0 0 / .16);
+  display: inline-flex; align-items: center; gap: 5px;
+  cursor: grab; position: relative;
+}
+.mini-pill:active { cursor: grabbing; }
+.mini-pill-dot {
+  width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0;
+  background: #8fd182; box-shadow: 0 0 5px rgb(143 209 130 / .65);
+}
+.mini-pill-lbl {
+  font-size: 9.5px; font-weight: 500; line-height: 1;
+  color: rgb(255 255 255 / .66); white-space: nowrap;
+}
+.mini-counter-val {
+  font-size: 10.5px; font-weight: 600; line-height: 1;
+  font-variant-numeric: tabular-nums; color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.mini-ai-dot {
+  width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0;
+  background: var(--atat-accent); box-shadow: 0 0 6px rgb(37 107 255 / .8);
+}
+.mini-ai-dot[hidden] { display: none !important; }
+
+.mini-bloom {
+  display: none; align-items: center; gap: 4px;
+  margin-left: 2px; padding-left: 6px;
+  border-left: 1px solid rgb(255 255 255 / .18);
+  font-size: 9.5px; font-weight: 500; color: #fff;
+  white-space: nowrap; pointer-events: none;
+}
+.mini-bloom.visible { display: inline-flex; }
+.mini-bloom img { width: 13px; height: 15px; object-fit: contain; flex-shrink: 0; }
+.mini-bloom.is-dew { color: #ffe394; }
+
+/* ── Bottom-Left Minimal Coin & Window Drag Handle Pill ── */
+.coin-dock {
+  position: absolute; left: 22px; bottom: 12px; z-index: 18;
+  height: 24px; padding: 0 9px; border-radius: 12px;
+  background: rgb(32 34 38 / .72);
+  -webkit-backdrop-filter: blur(10px) saturate(2.2);
+  backdrop-filter: blur(10px) saturate(2.2);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .20), 0 4px 12px rgb(0 0 0 / .18);
+  display: inline-flex; align-items: center; gap: 6px;
+  cursor: grab; transition: background 120ms ease, transform 120ms ease;
+}
+.coin-dock:hover { background: rgb(42 44 48 / .84); }
+.coin-dock:active { cursor: grabbing; }
+.coin-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  background: radial-gradient(circle at 35% 35%, #fff0b8, #e6b23e);
+  box-shadow: 0 0 5px rgb(244 202 98 / .55);
+}
+.coin-val {
+  font-size: 11px; font-weight: 600; color: #fff;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.stage.is-mini #coin-dock,
+.stage.is-mini #rail-right,
+.stage.is-mini #heat-banner,
+.stage.is-mini #onboard-pill { display: none !important; }
+.stage.is-heatmap #coin-dock { opacity: 0; pointer-events: none; }
+
+/* ── Ultra-Minimal Right AtAt Liquid Glass Rail (5 Essential Desktop-Widget Controls Only!) ── */
+.atat-rail {
+  position: absolute; top: 50%; z-index: 20;
+  padding: 5px; border-radius: 21px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  background: var(--atat-glass-fill);
+  -webkit-backdrop-filter: var(--atat-glass-backdrop);
+  backdrop-filter: var(--atat-glass-backdrop);
+  box-shadow: var(--atat-glass-rim), var(--atat-glass-shadow);
+  opacity: 0.84; pointer-events: auto;
+  transition: opacity 0.16s ease;
+}
+.rail-right { right: 8px; transform: translate(0, -50%); }
+
+.atat-rail:hover,
+.stage:hover .atat-rail,
+.stage.hud-pinned .atat-rail { opacity: 1; }
+
+.rail-sep { width: 16px; height: 1px; margin: 2px 0; background: rgb(255 255 255 / .14); flex-shrink: 0; }
+
+.rail-btn {
+  position: relative; width: 30px; height: 30px; border: none; border-radius: 15px;
+  background: transparent; color: rgb(255 255 255 / .84);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+  transition: background 110ms ease-out, color 110ms ease-out, box-shadow 110ms ease-out, transform 80ms ease-out;
+}
+.rail-btn:hover { background: var(--atat-slot-hover); box-shadow: var(--atat-slot-hover-rim); color: #fff; }
+.rail-btn:active { background: var(--atat-slot-pressed); transform: scale(0.94); }
+.rail-btn.active {
+  background: var(--atat-accent); color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .24), 0 0 10px rgb(37 107 255 / .36);
+}
+.rail-btn.danger:hover { background: rgb(215 68 68 / .86); box-shadow: none; color: #fff; }
+.rail-btn.resize-btn { cursor: nwse-resize; }
+
+/* Instant Frosted-Glass Side-Rail Tooltips */
+.rail-btn::after {
+  content: attr(data-tip);
+  position: absolute; top: 50%; right: calc(100% + 9px); transform: translateY(-50%) scale(0.96);
+  padding: 4px 8px; border-radius: 8px;
+  background: rgb(22 22 24 / .94);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .16), 0 6px 16px rgb(0 0 0 / .42);
+  color: #fff; font-family: var(--atat-font); font-size: 11px; font-weight: 500;
+  white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 110ms ease, transform 110ms ease;
+  z-index: 40;
+}
+.rail-btn:hover::after { opacity: 1; transform: translateY(-50%) scale(1); }
+
+/* ── Inline Top Capsules (Paint Bar & Onboarding Pill) ── */
+.atat-selection-bar {
+  position: absolute; top: 8px; left: 50%;
+  transform: translate(-50%, 0);
+  height: 34px; padding: 0 5px;
+  display: flex; align-items: center; gap: 2px;
+  border-radius: 17px;
+  background: var(--atat-glass-fill);
+  -webkit-backdrop-filter: var(--atat-glass-backdrop);
+  backdrop-filter: var(--atat-glass-backdrop);
+  box-shadow: var(--atat-glass-rim), var(--atat-glass-shadow);
+  z-index: 24;
+}
+.atat-selection-bar[hidden] { display: none !important; }
+
+.atat-sep { width: 1px; height: 14px; margin: 0 3px; background: rgb(255 255 255 / .16); flex-shrink: 0; }
+
+.atat-coin-readout {
+  padding: 0 6px; font-size: 11.5px; font-weight: 500;
+  color: rgb(255 255 255 / .88); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.atat-ai-mark {
+  display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px;
+  border-radius: 9px; background: rgb(37 107 255 / .24); color: #9fc2ff;
+  font-size: 10px; font-weight: 500; white-space: nowrap;
+}
+.ai-live-dot {
+  width: 5px; height: 5px; border-radius: 50%; background: #4d94ff;
+  box-shadow: 0 0 6px #4d94ff; flex-shrink: 0;
+}
+.atat-ai-mark[hidden] { display: none !important; }
+
+/* Inline Top Soil Paint Bar */
+.paint-pill { z-index: 26; padding: 0 5px 0 8px; gap: 4px; white-space: nowrap; }
+.paint-swatches { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+.paint-swatch-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 8px; border: none; border-radius: 12px;
+  background: transparent; color: rgb(255 255 255 / .80);
+  font-family: inherit; font-size: 11px; font-weight: 500;
+  white-space: nowrap; flex-shrink: 0; cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+.paint-swatch-btn:hover { background: rgb(255 255 255 / .12); color: #fff; }
+.paint-swatch-btn.active { background: rgb(255 255 255 / .20); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); }
+.paint-swatch-btn.locked { opacity: 0.56; }
+.paint-lock-ico {
+  width: 9px; height: 9px; opacity: 0.78; flex-shrink: 0;
+}
+.swatch-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); }
+.heat-legend {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 4px;
+  font-size: 10.5px; color: var(--atat-text-secondary); white-space: nowrap;
+}
+.heat-legend i {
+  width: 9px; height: 9px; border-radius: 3px; display: block;
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .24);
+}
+
+.atat-pill-primary {
+  height: 26px; padding: 0 12px; border: none; border-radius: 13px;
+  background: var(--atat-accent); color: #fff;
+  font-family: inherit; font-size: 11.5px; font-weight: 500;
+  white-space: nowrap; flex-shrink: 0;
+  cursor: pointer; transition: background 110ms ease-out, transform 80ms ease-out;
+}
+.atat-pill-primary:hover { background: var(--atat-accent-hover); }
+.atat-pill-primary:active { transform: scale(0.97); }
+.atat-pill-primary:disabled { opacity: 0.36; cursor: default; }
+
+/* 5-Second Cold-Open Onboarding Pill */
+.onboard-pill {
+  top: auto; bottom: 12px; height: 32px; padding: 0 6px 0 12px; gap: 8px; z-index: 25;
+}
+.onboard-text { font-size: 11.5px; color: rgb(255 255 255 / .90); white-space: nowrap; }
+.onboard-dots { display: inline-flex; align-items: center; gap: 4px; }
+.ob-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: rgb(255 255 255 / .22);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.ob-dot.done { background: var(--atat-accent); transform: scale(1.18); box-shadow: 0 0 6px rgb(37 107 255 / .7); }
+.onboard-skip {
+  border: none; background: transparent; color: var(--atat-text-tertiary);
+  font-family: inherit; font-size: 11px; padding: 4px 7px; border-radius: 10px; cursor: pointer;
+}
+.onboard-skip:hover { color: #fff; background: rgb(255 255 255 / .10); }
+
+/* Mini Mode Control Pill (Expand / Pin / Hide — Always Accessible!) */
+.mini-controls {
+  position: absolute; top: 6px; right: 8px; z-index: 22;
+  padding: 2px; border-radius: 13px;
+  display: inline-flex; align-items: center; gap: 2px;
+  background: var(--atat-glass-fill);
+  -webkit-backdrop-filter: var(--atat-glass-backdrop); backdrop-filter: var(--atat-glass-backdrop);
+  box-shadow: var(--atat-glass-rim), var(--atat-glass-shadow);
+  opacity: 0.76; pointer-events: auto; transition: opacity 0.16s ease;
+}
+.mini-controls:hover,
+.stage.is-mini:hover .mini-controls,
+.stage.is-mini.hud-pinned .mini-controls { opacity: 1; }
+.mini-controls[hidden] { display: none !important; }
+.atat-mini-btn {
+  width: 22px; height: 22px; border: none; border-radius: 11px;
+  background: transparent; color: rgb(255 255 255 / .84);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+.atat-mini-btn:hover { background: rgb(255 255 255 / .18); color: #fff; }
+.atat-mini-btn.active { background: var(--atat-accent); color: #fff; }
+.atat-mini-btn.danger:hover { background: rgb(215 68 68 / .86); color: #fff; }
+
+/* Whisper Hover Tooltip (Only shown in Detail View or Paint Mode!) */
+.atat-tooltip {
+  position: absolute; z-index: 24; pointer-events: none;
+  padding: 5px 10px; border-radius: 9px;
+  background: rgb(24 24 26 / .92);
+  -webkit-backdrop-filter: blur(8px) saturate(2); backdrop-filter: blur(8px) saturate(2);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .14), 0 6px 18px rgb(0 0 0 / .42);
+  font-size: 11px; line-height: 1.4; color: rgb(255 255 255 / .90);
+  white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px;
+}
+.atat-tooltip.flip-below {
+  transform: translate(-50%, 0); margin-top: 16px;
+}
+.atat-tooltip[hidden] { display: none !important; }
+.atat-tooltip .tip-sub { color: var(--atat-text-tertiary); margin-left: 6px; font-weight: 400; }
+
+/* Soft Floating Toast */
+.atat-toast {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  padding: 6px 14px; border-radius: 14px;
+  background: var(--atat-glass-fill);
+  -webkit-backdrop-filter: var(--atat-glass-backdrop); backdrop-filter: var(--atat-glass-backdrop);
+  box-shadow: var(--atat-glass-rim), var(--atat-glass-shadow);
+  color: #fff; font-size: 11.5px; font-weight: 500;
+  pointer-events: none; z-index: 35; white-space: nowrap;
+}
+.stage.is-mini .atat-toast {
+  top: 6px; bottom: auto; left: 10px; transform: none;
+  padding: 3px 9px; font-size: 10px; border-radius: 10px;
+}
+.atat-toast[hidden] { display: none !important; }
+
+/* ── Authentic AtAt Wide Landscape Popover Workbench (Zero Scroll, Radical Restraint!) ── */
+.atat-backdrop {
+  position: absolute; inset: 0; z-index: 30;
+  background: rgb(8 10 14 / .24);
+  display: flex; align-items: center; justify-content: center; padding: 10px;
+}
+.atat-backdrop[hidden] { display: none !important; }
+
+.atat-panel {
+  width: min(636px, calc(100% - 20px)); max-height: calc(100% - 16px);
+  display: flex; flex-direction: column;
+  border-radius: 16px;
+  background: var(--atat-panel-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.9); backdrop-filter: blur(18px) saturate(1.9);
+  box-shadow: var(--atat-panel-shadow);
+  overflow: hidden;
+  animation: panelRise 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.atat-panel.compact {
+  width: min(540px, calc(100% - 20px));
+}
+@keyframes panelRise {
+  from { transform: translateY(4px) scale(0.99); }
+  to   { transform: translateY(0) scale(1); }
+}
+
+.atat-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px 9px 16px; flex-shrink: 0;
+}
+.atat-head-left { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.atat-head-title { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--atat-text-primary); letter-spacing: -0.01em; white-space: nowrap; }
+.atat-head-sub { font-size: 11px; color: var(--atat-text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.atat-dial {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px; border-radius: 10px;
+  background: rgb(255 255 255 / .07); margin-left: auto;
+}
+.atat-dial[hidden] { display: none !important; }
+.atat-dial-btn {
+  border: none; border-radius: 8px; background: transparent;
+  color: var(--atat-text-secondary); font-family: inherit;
+  font-size: 11px; font-weight: 500; padding: 3.5px 10px; cursor: pointer; white-space: nowrap;
+  transition: background 110ms ease-out, color 110ms ease-out;
+}
+.atat-dial-btn:hover { color: #fff; }
+.atat-dial-btn.active { background: rgb(255 255 255 / .16); color: #fff; }
+
+.atat-close-btn {
+  width: 24px; height: 24px; border: none; border-radius: 12px;
+  background: transparent; color: var(--atat-text-tertiary);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0; transition: background 110ms ease-out, color 110ms ease-out;
+}
+.atat-close-btn:hover { background: rgb(255 255 255 / .12); color: #fff; }
+
+.atat-hairline { height: 0.5px; background: var(--atat-hairline); flex-shrink: 0; }
+
+.atat-panel-body {
+  padding: 10px 14px 12px; overflow-y: auto; flex: 1;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.atat-panel-body::-webkit-scrollbar { width: 3px; }
+.atat-panel-body::-webkit-scrollbar-thumb { background: rgb(255 255 255 / .16); border-radius: 2px; }
+
+.atat-group-label {
+  padding: 2px 2px 0; font-size: 10.5px; font-weight: 500;
+  color: var(--atat-text-tertiary); letter-spacing: 0.02em;
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+/* Borderless Hover Rows & Minimal Switches */
+.atat-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 8px; border-radius: 9px; background: transparent;
+  transition: background 100ms ease-out;
+}
+.atat-row:hover { background: var(--atat-row-hover); }
+.atat-row-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+.atat-row-ico { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
+.atat-row-swatch { width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .20); }
+.atat-row-text { min-width: 0; flex: 1; }
+.atat-row-name { font-size: 12px; font-weight: 500; color: var(--atat-text-primary); display: flex; align-items: center; gap: 6px; }
+.atat-row-desc { font-size: 10.5px; color: var(--atat-text-tertiary); margin-top: 1px; line-height: 1.3; }
+.atat-tag { font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / .09); color: var(--atat-text-secondary); }
+.atat-tag.accent { background: rgb(37 107 255 / .24); color: #9ac0ff; }
+.atat-tag.gold { background: rgb(245 198 78 / .20); color: #ffe08a; }
+
+.atat-btn {
+  height: 26px; padding: 0 11px; border: none; border-radius: 8px;
+  background: rgb(255 255 255 / .10); color: #fff;
+  font-family: inherit; font-size: 11.5px; font-weight: 500;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  transition: background 110ms ease-out, transform 80ms ease-out;
+}
+.atat-btn:hover { background: rgb(255 255 255 / .18); }
+.atat-btn:active { transform: scale(0.97); }
+.atat-btn.primary { background: var(--atat-accent); color: #fff; }
+.atat-btn.primary:hover { background: var(--atat-accent-hover); }
+.atat-btn.active { background: rgb(37 107 255 / .24); color: #9ac0ff; }
+.atat-btn.ghost { background: transparent; color: var(--atat-text-secondary); padding: 0 7px; }
+.atat-btn.ghost:hover { background: rgb(255 255 255 / .08); color: #fff; }
+.atat-btn:disabled { opacity: 0.34; cursor: default; }
+
+/* Native-feel AtAt Toggle Switch */
+.atat-switch {
+  width: 32px; height: 18px; border-radius: 9px; border: none; padding: 2px;
+  background: rgb(255 255 255 / .18); cursor: pointer; position: relative; flex-shrink: 0;
+  transition: background 140ms ease;
+}
+.atat-switch::after {
+  content: ""; display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .35);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.atat-switch.on { background: var(--atat-accent); }
+.atat-switch.on::after { transform: translateX(14px); }
+
+/* ── Wide Split-Stage Florist Workbench (Zero Scroll, Tactile Stem Pop-In!) ── */
+.bq-workbench {
+  display: grid; grid-template-columns: 214px 1fr; gap: 14px;
+  align-items: stretch; min-height: 248px;
+}
+.bq-left {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 10px 8px; border-radius: 12px;
+  background: radial-gradient(circle at 50% 42%, rgb(255 255 255 / .08), rgb(255 255 255 / .025));
+  position: relative;
+}
+.bq-stage-vis {
+  position: relative; width: 168px; height: 164px; flex-shrink: 0;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bq-stage-vis.cinch {
+  animation: bqCinch 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes bqCinch {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(0.92, 1.07); }
+  70%  { transform: scale(1.06, 0.96); }
+  100% { transform: scale(1); }
+}
+.bq-layer-back, .bq-layer-front {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+}
+.bq-layer-back { z-index: 1; }
+.bq-stems-layer { position: absolute; inset: 0; z-index: 2; }
+.bq-stem-btn {
+  position: absolute; left: 50%; bottom: 30%;
+  width: 84px; height: 108px; padding: 0; border: none; background: transparent;
+  transform-origin: 50% 88%; cursor: pointer;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease;
+}
+.bq-stem-btn:hover { filter: brightness(1.12) drop-shadow(0 0 6px rgb(255 255 255 / .45)); }
+.bq-stem-btn img {
+  width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / .34));
+}
+.bq-stem-btn.just-in img {
+  animation: stemPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes stemPop {
+  0%   { transform: translateY(-16px) scale(0.65); opacity: 0.3; }
+  70%  { transform: translateY(2px) scale(1.06); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.bq-layer-front { z-index: 3; }
+
+.bq-stem-dots {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  height: 18px;
+}
+.bq-dot-slot {
+  width: 16px; height: 16px; border-radius: 50%; padding: 0; border: 1px dashed rgb(255 255 255 / .22);
+  background: transparent; cursor: default; display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 100ms ease, background 120ms ease;
+}
+.bq-dot-slot.filled {
+  border-style: solid; border-color: rgb(255 255 255 / .42); cursor: pointer;
+}
+.bq-dot-slot.filled:hover { transform: scale(1.22); box-shadow: 0 0 0 2px rgb(255 100 100 / .45); }
+
+.bq-wrap-strip {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; width: 100%;
+}
+.bq-wrap-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 22px; padding: 0 5px; border-radius: 10px; border: none;
+  background: rgb(255 255 255 / .07); color: var(--atat-text-secondary);
+  font-family: inherit; font-size: 10px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: background 100ms ease, color 100ms ease;
+}
+.bq-wrap-chip:hover { background: rgb(255 255 255 / .14); color: #fff; }
+.bq-wrap-chip.active { background: rgb(37 107 255 / .26); color: #fff; box-shadow: inset 0 0 0 1px rgb(37 107 255 / .60); }
+.bq-wrap-chip.locked { opacity: 0.72; }
+
+.bq-right {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0;
+}
+.bq-header-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px;
+}
+.bq-name-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bq-title { font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap; }
+.bq-compass {
+  font-size: 11px; color: #9fc2ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bq-compass.idle { color: var(--atat-text-tertiary); }
+
+/* All 10 Basket Flowers in ONE Compact 5x2 Grid (Zero Scroll!) */
+.flower-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+}
+.fl-tile {
+  position: relative; padding: 6px 3px 5px; border-radius: 10px; border: none;
+  background: rgb(255 255 255 / .055); color: #fff;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  cursor: pointer; font-family: inherit;
+  transition: background 100ms ease, transform 80ms ease, box-shadow 140ms ease;
+}
+.fl-tile:hover:not(:disabled) { background: rgb(255 255 255 / .13); transform: translateY(-1px); }
+.fl-tile:active:not(:disabled) { transform: scale(0.95); }
+.fl-tile.empty { opacity: 0.32; cursor: default; }
+.fl-tile.hint-glow {
+  background: rgb(37 107 255 / .16);
+  box-shadow: inset 0 0 0 1px rgb(92 150 255 / .65);
+}
+.fl-tile img { width: 34px; height: 40px; object-fit: contain; pointer-events: none; }
+.fl-tile-name { font-size: 10px; color: var(--atat-text-secondary); white-space: nowrap; }
+.fl-tile-cnt {
+  position: absolute; top: 4px; right: 4px;
+  font-size: 9.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: #fff; background: rgb(0 0 0 / .46); padding: 0 4.5px; border-radius: 5px;
+}
+.fl-tile-dew {
+  position: absolute; top: 4px; left: 4px;
+  padding: 0 3.5px; border-radius: 4px;
+  background: rgb(245 198 78 / .24); color: #ffe08a;
+  font-size: 8.5px; font-weight: 600; line-height: 1.3;
+}
+
+.bq-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 2px;
+}
+.bq-footer-left, .bq-footer-right { display: flex; align-items: center; gap: 6px; }
+
+/* Saved Bouquet Showcase Gallery */
+.gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gal-card {
+  display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 11px;
+  background: rgb(255 255 255 / .05);
+}
+.gal-mini-vis { position: relative; width: 54px; height: 62px; flex-shrink: 0; }
+.gal-mini-vis .bq-stem-img {
+  position: absolute; left: 50%; bottom: 30%; width: 32px; height: 40px;
+  object-fit: contain; transform-origin: 50% 88%;
+}
+.gal-meta { flex: 1; min-width: 0; }
+.gal-name { font-size: 11.5px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gal-sub { font-size: 10px; color: var(--atat-text-tertiary); margin-top: 2px; }
+
+/* Visual Shop / Garden Style Cards (Keyboard-Farm Minimalism — Zero Prose!) */
+.card-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+.card-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.card-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.card-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
+.kf-hat-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: 11px; border: none;
+  background: rgb(255 255 255 / .055); color: #fff; font-family: inherit;
+  cursor: pointer; text-align: left;
+  transition: background 110ms ease, transform 80ms ease, box-shadow 120ms ease;
+}
+.kf-hat-card:hover { background: rgb(255 255 255 / .12); }
+.kf-hat-card:active { transform: scale(0.98); }
+.kf-hat-card.active { background: rgb(37 107 255 / .20); box-shadow: inset 0 0 0 1px rgb(37 107 255 / .60); }
+.kf-hat-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.kf-hat-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); }
+
+.kf-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 10px 8px 9px; border-radius: 12px; border: none;
+  background: rgb(255 255 255 / .055); color: #fff; font-family: inherit;
+  cursor: pointer; text-align: center; position: relative;
+  transition: background 110ms ease, transform 80ms ease, box-shadow 120ms ease;
+}
+.kf-card:hover:not(:disabled) { background: rgb(255 255 255 / .12); transform: translateY(-1px); }
+.kf-card:active:not(:disabled) { transform: scale(0.97); }
+.kf-card.active { background: rgb(37 107 255 / .20); box-shadow: inset 0 0 0 1px rgb(37 107 255 / .60); }
+.kf-card:disabled { opacity: 0.45; cursor: default; }
+.kf-card img { width: 42px; height: 42px; object-fit: contain; }
+.kf-card-name { font-size: 12px; font-weight: 500; color: #fff; }
+.kf-card-sub { font-size: 10px; color: var(--atat-text-tertiary); }
+.kf-card-price {
+  font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 7px;
+  background: rgb(255 255 255 / .10); color: #fff; font-variant-numeric: tabular-nums;
+}
+.kf-card-price.primary { background: var(--atat-accent); }
+.kf-card-badge {
+  position: absolute; top: 6px; right: 6px;
+  font-size: 9.5px; font-weight: 600; padding: 1px 5px; border-radius: 5px;
+  background: rgb(255 255 255 / .10); color: var(--atat-text-secondary);
+}
+
+.preset-strip {
+  display: flex; gap: 3px; width: 100%; height: 22px; padding: 3px; border-radius: 7px;
+  background: rgb(255 255 255 / .06);
+}
+.preset-strip i { flex: 1; border-radius: 4px; display: block; }
+
+/* Two-Column Codex (Keyboard Farm Style: Pure Visual Grid Left + Clean Detail Right!) */
+.codex-split {
+  display: grid; grid-template-columns: 1fr 196px; gap: 12px; min-height: 236px;
+}
+.codex-icon-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; align-content: start;
+}
+.codex-icon-btn {
+  position: relative; aspect-ratio: 1; padding: 6px; border-radius: 10px; border: none;
+  background: rgb(255 255 255 / .055); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 100ms ease, box-shadow 120ms ease;
+}
+.codex-icon-btn:hover { background: rgb(255 255 255 / .12); }
+.codex-icon-btn.selected { background: rgb(37 107 255 / .22); box-shadow: inset 0 0 0 1px rgb(92 150 255 / .65); }
+.codex-icon-btn.locked img { filter: brightness(0.16); opacity: 0.55; }
+.codex-icon-btn img { width: 38px; height: 42px; object-fit: contain; }
+.codex-detail {
+  padding: 12px; border-radius: 12px; background: rgb(255 255 255 / .045);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px;
+}
+.codex-detail img { width: 72px; height: 84px; object-fit: contain; }
+.codex-detail-name { font-size: 13.5px; font-weight: 600; color: #fff; }
+.codex-detail-meta { font-size: 11px; color: var(--atat-text-secondary); }
+.codex-detail-note { font-size: 10.5px; color: var(--atat-text-tertiary); line-height: 1.4; }
+
+.recipe-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+.recipe-pill-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5.5px 9px; border-radius: 9px; border: none; font-family: inherit; text-align: left;
+  background: rgb(255 255 255 / .05); color: #fff; cursor: pointer;
+  transition: background 100ms ease, transform 80ms ease;
+}
+.recipe-pill-card:hover { background: rgb(255 255 255 / .11); }
+.recipe-pill-card:active { transform: scale(0.985); }
+.recipe-pill-card.done { background: rgb(37 107 255 / .14); }
+.recipe-pill-card.done:hover { background: rgb(37 107 255 / .22); }
+
+/* Single-Screen Two-Column Settings (Zero Tabs, Zero Subtitles!) */
+.settings-split {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+}
+.settings-col {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 5px 8px; border-radius: 12px; background: rgb(255 255 255 / .035);
+}
+.settings-col .atat-row { padding: 5.5px 6px; }
+.audio-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 6px; border-radius: 8px;
+}
+.audio-row:hover { background: var(--atat-row-hover); }
+.audio-lbl { font-size: 12px; font-weight: 500; color: var(--atat-text-primary); width: 46px; flex-shrink: 0; }
+.audio-slider {
+  flex: 1; -webkit-appearance: none; appearance: none;
+  height: 4px; border-radius: 2px; background: rgb(255 255 255 / .16); outline: none; cursor: pointer;
+}
+.audio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 13px; height: 13px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .45); cursor: pointer;
+}
+.audio-pct { font-size: 10.5px; color: var(--atat-text-tertiary); width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.atat-empty { padding: 28px 12px; text-align: center; font-size: 12px; color: var(--atat-text-tertiary); }
