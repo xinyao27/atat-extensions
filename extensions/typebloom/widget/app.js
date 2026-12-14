@@ -32,6 +32,7 @@
   const btnResize = $("btn-resize");
   const btnSettings = $("btn-settings");
   const btnClose = $("btn-close");
+  const btnWallpaperExit = $("btn-wallpaper-exit");
   const paintBanner = $("paint-banner");
   const paintSwatches = $("paint-swatches");
   const paintText = $("paint-text");
@@ -106,6 +107,7 @@
       showClouds: true,
       detailMode: false,
       miniMode: false,
+      wallpaperMode: false,
       onboardStep: "hello",
       helloIdx: 0,
       guideDismissed: false,
@@ -161,6 +163,8 @@
     st.showClouds = typeof saved.showClouds === "boolean" ? saved.showClouds : base.showClouds;
     st.detailMode = typeof saved.detailMode === "boolean" ? saved.detailMode : base.detailMode;
     st.miniMode = typeof saved.miniMode === "boolean" ? saved.miniMode : base.miniMode;
+    st.wallpaperMode = typeof saved.wallpaperMode === "boolean" ? saved.wallpaperMode : false;
+    if (st.wallpaperMode) st.miniMode = false;
     st.guideDismissed = typeof saved.guideDismissed === "boolean" ? saved.guideDismissed : false;
     st.curWidth = Math.min(1220, Math.round(safeNum(saved.curWidth, base.curWidth, 620)));
 
@@ -427,6 +431,7 @@
     enterPaintMode: enterPaintMode,
     resetGardenFresh: resetGardenFresh,
     toggleAlwaysOnTop: toggleAlwaysOnTop,
+    toggleWallpaperMode: toggleWallpaperMode,
     toggleKeyLetters: toggleKeyLetters,
     toggleHeatmap: toggleHeatmap,
     updateHud: updateHud,
@@ -925,6 +930,7 @@
 
   // ── 5) Host Utilities, HUD Sync & Paint Mode ──
   function hostBeginDrag() {
+    if (state.wallpaperMode) return;
     if (host && typeof host.beginDrag === "function") host.beginDrag();
   }
   function hostHide() {
@@ -942,6 +948,35 @@
     if (host && typeof host.setAlwaysOnTop === "function") host.setAlwaysOnTop(state.alwaysOnTop);
     updateHud(); scheduleSave();
     if (!silent) showToast(state.alwaysOnTop ? "窗口已置顶" : "已取消置顶");
+  }
+  function applyWallpaperModeUI(on, notifyHost, skipSave) {
+    state.wallpaperMode = !!on;
+    if (state.wallpaperMode && state.miniMode) {
+      applyMiniModeUI(false, false, true);
+    }
+    rootEl.classList.toggle("is-wallpaper", state.wallpaperMode);
+    if (btnWallpaperExit) btnWallpaperExit.hidden = !state.wallpaperMode;
+    if (world.setWallpaperMode) world.setWallpaperMode(state.wallpaperMode);
+    if (notifyHost && host) {
+      if (typeof host.setWallpaperMode === "function") {
+        host.setWallpaperMode(state.wallpaperMode);
+      }
+    }
+    updateHud();
+    if (!skipSave) scheduleSave();
+  }
+  function toggleWallpaperMode(silent) {
+    const next = !state.wallpaperMode;
+    if (next && sheets.getActive() === "settings") sheets.close(true);
+    applyWallpaperModeUI(next, true, false);
+    if (!silent) {
+      if (next) {
+        const nativeReady = !!(host && typeof host.setWallpaperMode === "function");
+        showToast(nativeReady ? "已开启平铺动态桌面壁纸" : "已切至平铺牧场视野（更新 AtAt 主程序后可置底为桌面壁纸）");
+      } else {
+        showToast("已退出桌面壁纸模式");
+      }
+    }
   }
   function toggleKeyLetters(silent) {
     state.detailMode = !state.detailMode;
@@ -1016,6 +1051,7 @@
     state.miniMode = !!mini;
     toastEl.hidden = true;
     if (mini) {
+      if (state.wallpaperMode) applyWallpaperModeUI(false, notifyHost, true);
       sheets.close(true);
       exitPaintMode();
       heatmapOn = false;
@@ -1462,7 +1498,7 @@
       canvas.style.cursor = "pointer";
     } else {
       clearHoverTip();
-      canvas.style.cursor = (!paintMode && (hit.kind === "rim" || hit.kind === "mini_drag")) ? "grab" : "default";
+      canvas.style.cursor = (!paintMode && !state.wallpaperMode && (hit.kind === "rim" || hit.kind === "mini_drag")) ? "grab" : "default";
     }
   });
 
@@ -1477,7 +1513,7 @@
     clearHoverTip();
     const hit = world.hitTest(e.clientX, e.clientY);
     pointerDownInfo = { x: e.clientX, y: e.clientY, hit: hit };
-    if ((hit.kind === "rim" || hit.kind === "mini_drag" || hit.kind === "empty") && !paintMode) hostBeginDrag();
+    if ((hit.kind === "rim" || hit.kind === "mini_drag" || hit.kind === "empty") && !paintMode && !state.wallpaperMode) hostBeginDrag();
   });
 
   canvas.addEventListener("pointerup", function (e) {
@@ -1529,7 +1565,7 @@
   });
 
   canvas.addEventListener("wheel", function (e) {
-    if (!state.wheelZoom || state.miniMode || sheets.getActive() || !e.deltaY) return;
+    if (!state.wheelZoom || state.miniMode || state.wallpaperMode || sheets.getActive() || !e.deltaY) return;
     e.preventDefault();
     const now = performance.now();
     if (now - lastWheelAt < 50) return;
@@ -1577,6 +1613,7 @@
   btnPin.onclick      = function () { audio.playSfx("ui"); toggleAlwaysOnTop(false); };
   btnSettings.onclick = function () { sheets.open("settings", "all", true); };
   btnClose.onclick    = function () { audio.playSfx("ui"); hostHide(); };
+  if (btnWallpaperExit) btnWallpaperExit.onclick = function () { audio.playSfx("ui"); toggleWallpaperMode(false); };
   btnHeatDone.onclick = function () { audio.playSfx("ui"); clearHoverTip(); toggleHeatmap(true); };
   btnMiniExpand.onclick = function () { audio.playSfx("ui"); applyMiniModeUI(false, true); };
   btnMiniPin.onclick    = function () { audio.playSfx("ui"); toggleAlwaysOnTop(false); };
@@ -1702,6 +1739,7 @@
     world.setHat(state.equippedHat);
     world.syncState(state);
     applyMiniModeUI(!!state.miniMode, !!(syncHostFrame && state.miniMode), !!skipSave);
+    applyWallpaperModeUI(!!state.wallpaperMode && !state.miniMode, !!(syncHostFrame && state.wallpaperMode && !state.miniMode), !!skipSave);
     syncOnboardingUI();
     updateHud();
     if (!hostStoragePending) audio.syncLoops();
@@ -1747,8 +1785,14 @@
         state.alwaysOnTop = info.alwaysOnTop;
         updateHud();
       }
-      if (info && typeof info.visible === "boolean" && audio.setHostVisible) {
-        audio.setHostVisible(info.visible);
+      if (info && typeof info.wallpaperMode === "boolean" && state.wallpaperMode !== info.wallpaperMode) {
+        applyWallpaperModeUI(info.wallpaperMode, false, true);
+      }
+      if (info && typeof info.visible === "boolean") {
+        if (audio.setHostVisible) audio.setHostVisible(info.visible);
+        if (world.setHostVisible) world.setHostVisible(info.visible && !info.occluded);
+      } else if (info && typeof info.occluded === "boolean") {
+        if (world.setHostVisible) world.setHostVisible(!info.occluded);
       }
     });
     if (typeof host.getStorage === "function") {
@@ -1776,8 +1820,11 @@
         }
         dirtyBeforeHydrate = false;
         const hostPin = typeof host.alwaysOnTop === "boolean" ? host.alwaysOnTop : hydrated.alwaysOnTop;
+        const hostWallpaper = typeof host.wallpaperMode === "boolean" ? host.wallpaperMode : hydrated.wallpaperMode;
         state = hydrated;
         if (typeof hostPin === "boolean") state.alwaysOnTop = hostPin;
+        if (typeof hostWallpaper === "boolean") state.wallpaperMode = hostWallpaper;
+        if (state.wallpaperMode) state.miniMode = false;
         applyFullStateToUI(true, true);
       }).catch(function () {
         if (myGen !== hydrateGen) return;
@@ -1792,7 +1839,7 @@
   }
 
   function syncViewport() {
-    if (!state.miniMode && window.innerWidth >= 560) state.curWidth = window.innerWidth;
+    if (!state.miniMode && !state.wallpaperMode && window.innerWidth >= 560) state.curWidth = window.innerWidth;
     world.resize(window.innerWidth, window.innerHeight);
   }
   window.addEventListener("resize", syncViewport);
@@ -1835,5 +1882,8 @@
     grantFertilizer: function (n) { grantAgentFertilizer(n || 3, ""); },
     useFertilizer: useFertilizer,
     getHeroPos: function () { return world.getHeroPos ? world.getHeroPos() : null; },
+    getMemStats: function () { return world.getMemStats ? world.getMemStats() : null; },
+    setWallpaper: function (on) { applyWallpaperModeUI(!!on, false, true); },
+    setHostVisible: function (v) { if (world.setHostVisible) world.setHostVisible(!!v); if (audio.setHostVisible) audio.setHostVisible(!!v); },
   };
 })();

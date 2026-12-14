@@ -8,12 +8,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   const DATA = window.ORB_COVE_DATA;
   if (!THREE || !canvas) return null;
 
-  // ── 1) Retina WebGL Renderer, Environments & Sunlit Meadow Lighting ──
+  // ── 1) Retina WebGL Renderer, Single Active Environment & Sunlit Meadow Lighting ──
   const renderer = new THREE.WebGLRenderer({
     canvas: canvas,
     alpha: true,
     antialias: true,
-    preserveDrawingBuffer: true,
+    preserveDrawingBuffer: false,
     powerPreference: "high-performance",
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -30,9 +30,20 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   const TEX = window.createBloomTextures(THREE, renderer, maxAniso);
   const HEAT = window.createBloomHeatmap(THREE, DATA, maxAniso);
 
-  const morningEnv = TEX.buildStudioEnv(false);
-  const goldenEnv = TEX.buildStudioEnv(true);
-  scene.environment = morningEnv.texture;
+  let activeEnvRT = null;
+  let activeEnvGolden = null;
+  function ensureStudioEnv(golden) {
+    const want = !!golden;
+    if (activeEnvRT && activeEnvGolden === want) return;
+    if (activeEnvRT) {
+      activeEnvRT.dispose();
+      activeEnvRT = null;
+    }
+    activeEnvRT = TEX.buildStudioEnv(want);
+    activeEnvGolden = want;
+    scene.environment = activeEnvRT.texture;
+  }
+  ensureStudioEnv(false);
   scene.environmentIntensity = 0.56;
 
   const hemiLight = new THREE.HemisphereLight(0xf6fbff, 0xd8cdb4, 0.86);
@@ -53,26 +64,226 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   orbRimLight.layers.set(1);
   scene.add(orbRimLight);
 
-  // ── 2) GLB Cache & ORB Animation Loader ──
+  // ── 2) GLB Cache (with Automatic Static-Mesh Batching by Material) & ORB Animation Loader ──
   const loader = new THREE.GLTFLoader();
   const glbCache = {};
   const glbReady = {};
+
+  function mergeStaticGlb(root) {
+    root.updateMatrixWorld(true);
+    const buckets = new Map();
+    root.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!mat) return;
+      let list = buckets.get(mat);
+      if (!list) { list = []; buckets.set(mat, list); }
+      list.push(o);
+    });
+    if (buckets.size === 0) return root;
+
+    const out = new THREE.Group();
+    const tmpV = new THREE.Vector3();
+    const tmpN = new THREE.Vector3();
+    const normMat = new THREE.Matrix3();
+
+    buckets.forEach(function (meshes, mat) {
+      if (meshes.length === 1) {
+        const m0 = meshes[0];
+        const g0 = m0.geometry;
+        const pos = g0.attributes.position;
+        const nrm = g0.attributes.normal;
+        const mw = m0.matrixWorld;
+        // Bake world transform cleanly so root hierarchy collapses to 1 flat mesh
+        const pArr = new Float32Array(pos.count * 3);
+        for (let i = 0; i < pos.count; i++) {
+          tmpV.fromBufferAttribute(pos, i).applyMatrix4(mw);
+          pArr[i * 3] = tmpV.x; pArr[i * 3 + 1] = tmpV.y; pArr[i * 3 + 2] = tmpV.z;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pArr, 3));
+        if (nrm) {
+          normMat.getNormalMatrix(mw);
+          const nArr = new Float32Array(nrm.count * 3);
+          for (let i = 0; i < nrm.count; i++) {
+            tmpN.fromBufferAttribute(nrm, i).applyMatrix3(normMat).normalize();
+            nArr[i * 3] = tmpN.x; nArr[i * 3 + 1] = tmpN.y; nArr[i * 3 + 2] = tmpN.z;
+          }
+          geo.setAttribute("normal", new THREE.BufferAttribute(nArr, 3));
+        }
+        if (g0.attributes.uv) geo.setAttribute("uv", g0.attributes.uv.clone());
+        if (g0.attributes.color) geo.setAttribute("color", g0.attributes.color.clone());
+        if (g0.index) geo.setIndex(g0.index.clone());
+        g0.dispose();
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = m0.name || "";
+        out.add(mesh);
+        return;
+      }
+
+      let totalVerts = 0;
+      let totalIdx = 0;
+      let hasNorm = true, hasUv = true, hasCol = true, anyIdx = false;
+      for (let mi = 0; mi < meshes.length; mi++) {
+        const g = meshes[mi].geometry;
+        const vc = g.attributes.position.count;
+        totalVerts += vc;
+        if (!g.attributes.normal) hasNorm = false;
+        if (!g.attributes.uv) hasUv = false;
+        if (!g.attributes.color) hasCol = false;
+        if (g.index) { anyIdx = true; totalIdx += g.index.count; }
+        else totalIdx += vc;
+      }
+
+      const posArr = new Float32Array(totalVerts * 3);
+      const nrmArr = hasNorm ? new Float32Array(totalVerts * 3) : null;
+      const uvArr  = hasUv   ? new Float32Array(totalVerts * 2) : null;
+      const colArr = hasCol  ? new Float32Array(totalVerts * 3) : null;
+      const idxArr = anyIdx  ? (totalVerts < 65535 ? new Uint16Array(totalIdx) : new Uint32Array(totalIdx)) : null;
+
+      let vOff = 0, iOff = 0;
+      for (let mi = 0; mi < meshes.length; mi++) {
+        const m = meshes[mi];
+        const g = m.geometry;
+        const pos = g.attributes.position;
+        const nrm = g.attributes.normal;
+        const uv  = g.attributes.uv;
+        const col = g.attributes.color;
+        const mw  = m.matrixWorld;
+        const vc  = pos.count;
+
+        for (let i = 0; i < vc; i++) {
+          tmpV.fromBufferAttribute(pos, i).applyMatrix4(mw);
+          const o3 = (vOff + i) * 3;
+          posArr[o3] = tmpV.x; posArr[o3 + 1] = tmpV.y; posArr[o3 + 2] = tmpV.z;
+        }
+        if (nrmArr && nrm) {
+          normMat.getNormalMatrix(mw);
+          for (let i = 0; i < vc; i++) {
+            tmpN.fromBufferAttribute(nrm, i).applyMatrix3(normMat).normalize();
+            const o3 = (vOff + i) * 3;
+            nrmArr[o3] = tmpN.x; nrmArr[o3 + 1] = tmpN.y; nrmArr[o3 + 2] = tmpN.z;
+          }
+        }
+        if (uvArr && uv) {
+          for (let i = 0; i < vc; i++) {
+            const o2 = (vOff + i) * 2;
+            uvArr[o2] = uv.getX(i); uvArr[o2 + 1] = uv.getY(i);
+          }
+        }
+        if (colArr && col) {
+          for (let i = 0; i < vc; i++) {
+            const o3 = (vOff + i) * 3;
+            colArr[o3] = col.getX(i); colArr[o3 + 1] = col.getY(i); colArr[o3 + 2] = col.getZ(i);
+          }
+        }
+        if (idxArr) {
+          if (g.index) {
+            const gi = g.index;
+            for (let i = 0; i < gi.count; i++) idxArr[iOff++] = gi.getX(i) + vOff;
+          } else {
+            for (let i = 0; i < vc; i++) idxArr[iOff++] = vOff + i;
+          }
+        }
+        vOff += vc;
+        g.dispose();
+      }
+
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
+      if (nrmArr) merged.setAttribute("normal", new THREE.BufferAttribute(nrmArr, 3));
+      if (uvArr)  merged.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
+      if (colArr) merged.setAttribute("color", new THREE.BufferAttribute(colArr, 3));
+      if (idxArr) merged.setIndex(new THREE.BufferAttribute(idxArr, 1));
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.name = meshes[0].name || "";
+      out.add(mesh);
+    });
+    return out;
+  }
+
   function loadGlb(path) {
     if (glbCache[path]) return glbCache[path];
     glbCache[path] = new Promise(function (resolve) {
       loader.load(path, function (gltf) {
-        glbReady[path] = gltf.scene;
-        resolve(gltf.scene);
+        const shouldKeepParts = path.indexOf("atat-orb.glb") >= 0 || path.indexOf("prop_windmill.glb") >= 0;
+        const processed = shouldKeepParts ? gltf.scene : mergeStaticGlb(gltf.scene);
+        glbReady[path] = processed;
+        if (typeof markActive === "function") markActive();
+        resolve(processed);
       }, undefined, function () { resolve(null); });
     });
     return glbCache[path];
   }
   function getLoadedGlb(path) { return glbReady[path] || null; }
 
+  // Pack ORB animation clips into flat Float32Arrays & drop unused clips (~14MB JS heap -> ~0.75MB)
+  const USED_ORB_CLIPS = {
+    available: true, working: true, happy: true, wink: true, lookAround: true,
+    glassesPush: true, stretching: true, grooving: true, petted: true,
+    thinking: true, squished: true, unsquishing: true,
+  };
+  function packAnimData(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = { rest: {}, clips: {} };
+    if (raw.rest) {
+      Object.keys(raw.rest).forEach(function (nm) {
+        const arr = raw.rest[nm];
+        if (arr && arr.length === 16) out.rest[nm] = new Float32Array(arr);
+      });
+    }
+    if (raw.clips) {
+      Object.keys(raw.clips).forEach(function (cname) {
+        if (!USED_ORB_CLIPS[cname]) return;
+        const c = raw.clips[cname];
+        if (!c) return;
+        const packedTracks = {};
+        if (c.tracks) {
+          Object.keys(c.tracks).forEach(function (tn) {
+            const frames = c.tracks[tn];
+            if (!frames || !frames.length) return;
+            const buf = new Float32Array(frames.length * 16);
+            for (let i = 0; i < frames.length; i++) {
+              const fm = frames[i];
+              if (fm && fm.length === 16) buf.set(fm, i * 16);
+            }
+            packedTracks[tn] = { count: frames.length, data: buf };
+          });
+        }
+        const packedColors = {};
+        if (c.colorTracks) {
+          Object.keys(c.colorTracks).forEach(function (tn) {
+            const frames = c.colorTracks[tn];
+            if (!frames || !frames.length) return;
+            const buf = new Float32Array(frames.length * 3);
+            for (let i = 0; i < frames.length; i++) {
+              const fc = frames[i];
+              if (fc && fc.length >= 3) {
+                buf[i * 3] = fc[0];
+                buf[i * 3 + 1] = fc[1];
+                buf[i * 3 + 2] = fc[2];
+              }
+            }
+            packedColors[tn] = { count: frames.length, data: buf };
+          });
+        }
+        out.clips[cname] = {
+          duration: c.duration,
+          loop: !!c.loop,
+          sampleRate: c.sampleRate || 15,
+          trackAliases: c.trackAliases || null,
+          tracks: packedTracks,
+          colorTracks: packedColors,
+        };
+      });
+    }
+    return out;
+  }
+
   let animData = null;
   const animPromise = fetch("assets/orb/atat-orb-anim.json")
     .then(function (r) { return r.json(); })
-    .then(function (d) { animData = d; return d; })
+    .then(function (d) { animData = packAnimData(d); return animData; })
     .catch(function () { return null; });
 
   function enableShadows(obj) {
@@ -100,6 +311,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   fullGroup.add(HEAT.floorMesh);
 
   let windmillSails = null;
+  let wallpaperMode = false;
+  let wallpaperPastureGroup = null;
+  let wallpaperGroundGeo = null;
+  let wallpaperGroundMat = null;
+  const islandRimMeshes = [];
+  let meadowGrassMatRef = null;
+  let meadowHillMatRef = null;
 
   function setupMeadowBase(root, isMiniBase) {
     root.traverse(function (o) {
@@ -107,6 +325,10 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const mn = (o.material && o.material.name) || o.name || "";
       o.receiveShadow = false;
       o.castShadow = false;
+      if (!isMiniBase && (/OakRim|Earth/i.test(mn) || /oak_plinth|earth_rim/i.test(o.name || ""))) {
+        islandRimMeshes.push(o);
+        o.visible = !wallpaperMode;
+      }
       if (!isMiniBase && /Grass|Hill|Inner/.test(mn)) {
         o.geometry = TEX.assignWorldPlanarUVs(o.geometry, 0, 0, 4.6);
         const m = o.material.clone();
@@ -115,6 +337,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         m.bumpScale = 0.015;
         m.roughness = 0.92;
         o.material = m;
+        if (mn === "MeadowGrass") meadowGrassMatRef = m;
+        else if (mn === "MeadowHill") meadowHillMatRef = m;
       } else if (mn.indexOf("Path") >= 0) {
         const m = o.material.clone();
         m.roughness = 0.90;
@@ -129,14 +353,10 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     const c = g.clone(true);
     setupMeadowBase(c, false);
     fullGroup.add(c);
+    if (wallpaperMode) ensureWallpaperPasture();
   });
 
-  loadGlb("assets/models3d/garden/mini_meadow_fw.glb").then(function (g) {
-    if (!g) return;
-    const c = g.clone(true);
-    setupMeadowBase(c, true);
-    miniGroup.add(c);
-  });
+  // Mini Mode base & props are 100% lazy-loaded on first Mini Mode activation!
 
   // ── 4) Botanical Soil Materials (Wild Grass Shades + Half-Tilled + Fresh Loam + Buyable Flower Soils) ──
   const SOIL_STYLE = {
@@ -164,23 +384,28 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   const soilWaterMats = {};
   const soilBedMats = {};
   const soilLandMats = {};
+  function ensurePondMaterial(sid) {
+    if (soilWaterMats[sid]) return;
+    const s = SOIL_STYLE[sid];
+    if (!s || !s.water) return;
+    const gold = sunMood === "golden";
+    soilWaterMats[sid] = new THREE.MeshStandardMaterial({
+      color: gold ? s.golden : s.morning,
+      roughness: 0.70,
+      metalness: 0.0,
+      transparent: true,
+      opacity: s.opacity,
+      vertexColors: true,
+      envMapIntensity: 0.22,
+      emissive: new THREE.Color(gold ? s.emitG : s.emitM),
+      emissiveMap: TEX.getVoronoiTex(),
+      emissiveIntensity: gold ? s.emitStrG : s.emitStrM,
+    });
+    soilBedMats[sid] = new THREE.MeshStandardMaterial({ color: gold ? s.bedG : s.bedM, roughness: 0.88 });
+  }
   Object.keys(SOIL_STYLE).forEach(function (sid) {
     const s = SOIL_STYLE[sid];
-    if (s.water) {
-      soilWaterMats[sid] = new THREE.MeshStandardMaterial({
-        color: s.morning,
-        roughness: 0.70,
-        metalness: 0.0,
-        transparent: true,
-        opacity: s.opacity,
-        vertexColors: true,
-        envMapIntensity: 0.22,
-        emissive: new THREE.Color(s.emitM),
-        emissiveMap: TEX.voronoiTex,
-        emissiveIntensity: s.emitStrM,
-      });
-      soilBedMats[sid] = new THREE.MeshStandardMaterial({ color: s.bedM, roughness: 0.88 });
-    } else {
+    if (!s.water) {
       const landTex = (sid === "path" || sid === "ivory" || sid === "grass" || sid === "grassL" || sid === "grassD") ? TEX.mossTurfTex : TEX.soilGrainTex;
       soilLandMats[sid] = new THREE.MeshStandardMaterial({
         color: s.morning,
@@ -194,17 +419,44 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     }
   });
 
-  // ── 5) 60-Key Flower Beds, Frosted-Glass Heatmap Prisms & Meadow Landmarks ──
+  // ── 5) 60-Key Flower Beds, Lazy Heatmap Prisms & Meadow Landmarks ──
   const keyNodes = {};
   const KEY_WIDTH_CODES = { 1: "100", 1.25: "125", 1.5: "150", 1.75: "175", 2: "200", 2.25: "225", 2.75: "275", 7: "700" };
   const keyGeoCache = {};
   const prismGeoCache = {};
+  const bedPlateGeoCache = {};
+  let heatPrismsLoaded = false;
+  let heatPrismsLoading = false;
   const KEY_PIVOT_Y = 0.168;
   const BED_SCALE_Y = 0.33;
   const BED_TOP_Y = 0.138;
   const steppingStoneMats = [];
   const landmarkNodes = [];
   const borderFlowerNodes = [];
+
+  // Shared 1024x512 legend texture atlas (replaces 60 individual textures & canvases!)
+  const landLegendAtlas = TEX.makeLegendAtlas(DATA.KEYBOARD_LAYOUT, false);
+  const landLegendMatIdle  = new THREE.MeshBasicMaterial({ map: landLegendAtlas.texture, transparent: true, opacity: 0.16, depthWrite: false, depthTest: true });
+  const landLegendMatHi    = new THREE.MeshBasicMaterial({ map: landLegendAtlas.texture, transparent: true, opacity: 0.78, depthWrite: false, depthTest: true });
+  const landLegendMatFront = new THREE.MeshBasicMaterial({ map: landLegendAtlas.texture, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false });
+  let waterLegendAtlas = null;
+  let waterLegendMatIdle = null, waterLegendMatHi = null, waterLegendMatFront = null;
+  function ensureWaterLegendMats() {
+    if (waterLegendAtlas) return;
+    waterLegendAtlas = TEX.makeLegendAtlas(DATA.KEYBOARD_LAYOUT, true);
+    waterLegendMatIdle  = new THREE.MeshBasicMaterial({ map: waterLegendAtlas.texture, transparent: true, opacity: 0.24, depthWrite: false, depthTest: true });
+    waterLegendMatHi    = new THREE.MeshBasicMaterial({ map: waterLegendAtlas.texture, transparent: true, opacity: 0.86, depthWrite: false, depthTest: true });
+    waterLegendMatFront = new THREE.MeshBasicMaterial({ map: waterLegendAtlas.texture, transparent: true, opacity: 0.96, depthWrite: false, depthTest: false });
+  }
+
+  const sharedDewHaloMat = new THREE.SpriteMaterial({
+    map: TEX.warmGlowTex,
+    color: 0xfff0b8,
+    transparent: true,
+    opacity: 0.44,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
   function loadAllKeyGeos() {
     const tasks = [];
@@ -213,30 +465,48 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         if (!g) return;
         g.traverse(function (o) { if (o.isMesh && !keyGeoCache[code]) keyGeoCache[code] = o.geometry; });
       }));
-      tasks.push(loadGlb("assets/models3d/garden/heat_prism_" + code + ".glb").then(function (g) {
-        if (!g) return;
-        g.traverse(function (o) { if (o.isMesh && !prismGeoCache[code]) prismGeoCache[code] = o.geometry; });
-      }));
     });
     tasks.push(loadGlb("assets/models3d/garden/prop_meadow_tuft.glb"));
     tasks.push(loadGlb("assets/models3d/garden/prop_stepping_stones.glb"));
     return Promise.all(tasks);
   }
 
-  [
-    "island_meadow_fw.glb", "mini_meadow_fw.glb", "prop_windmill.glb",
-    "stage_seed.glb", "stage_sprout.glb", "stage_bud.glb",
-    "flower_tulip.glb", "flower_peony.glb", "flower_camellia.glb",
-    "flower_sunflower.glb", "flower_chamomile.glb", "flower_marigold.glb",
-    "flower_hydrangea.glb", "flower_lavender.glb", "flower_lily.glb", "flower_moonflower.glb",
-    "prop_stepping_stones.glb", "prop_sprinkler.glb", "prop_greenhouse.glb",
-    "prop_stone_lantern.glb", "prop_beehive.glb", "prop_flower_arch.glb",
-    "prop_flower_stall.glb", "prop_watering_can.glb", "prop_flower_basket.glb",
-    "prop_meadow_tuft.glb",
-  ].forEach(function (file) { loadGlb("assets/models3d/garden/" + file); });
-  loadGlb("assets/models3d/prop_lotus.glb");
-  loadGlb("assets/orb/hat_fisher.glb");
-  loadGlb("assets/orb/hat_crown.glb");
+  function ensureHeatmapPrisms() {
+    if (heatPrismsLoaded || heatPrismsLoading) return;
+    heatPrismsLoading = true;
+    const tasks = Object.values(KEY_WIDTH_CODES).map(function (code) {
+      return loadGlb("assets/models3d/garden/heat_prism_" + code + ".glb").then(function (g) {
+        if (!g) return;
+        g.traverse(function (o) { if (o.isMesh && !prismGeoCache[code]) prismGeoCache[code] = o.geometry; });
+      });
+    });
+    Promise.all(tasks).then(function () {
+      heatPrismsLoaded = true;
+      heatPrismsLoading = false;
+      DATA.KEYBOARD_LAYOUT.forEach(function (k) {
+        const kn = keyNodes[k.id];
+        if (!kn || kn.heatPrismMesh) return;
+        const code = KEY_WIDTH_CODES[k.w] || "100";
+        const prismGeo = prismGeoCache[code] || new THREE.BoxGeometry(k.w - 0.16, 1.0, 0.82);
+        const hm = new THREE.Mesh(prismGeo, HEAT.getCrystalMaterial(0, 0));
+        hm.position.set(0, 0.268 - KEY_PIVOT_Y, 0);
+        hm.scale.set(1, 0.08, 1);
+        hm.castShadow = false;
+        hm.receiveShadow = false;
+        hm.visible = false;
+        hm.renderOrder = 10 + k.r * 2;
+        hm.userData.hitKind = "key";
+        hm.userData.keyId = k.id;
+        kn.pivot.add(hm);
+        kn.heatPrismMesh = hm;
+      });
+      if (heatmapMode) {
+        syncVisualState();
+        markActive();
+        renderer.render(scene, camera);
+      }
+    });
+  }
 
   const ripplePlaneGeo = new THREE.PlaneGeometry(1.0, 1.0).rotateX(-Math.PI * 0.5);
   const underglowGeoCache = {};
@@ -269,7 +539,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       mainMesh.userData.keyId = k.id;
       pivot.add(mainMesh);
 
-      const bedPlate = new THREE.Mesh(new THREE.BoxGeometry(k.w - 0.16, 0.04, 0.82), soilBedMats.pond);
+      if (!bedPlateGeoCache[code]) bedPlateGeoCache[code] = new THREE.BoxGeometry(k.w - 0.16, 0.04, 0.82);
+      const bedPlate = new THREE.Mesh(bedPlateGeoCache[code], soilLandMats.grass);
       bedPlate.position.set(0, 0.04, 0);
       bedPlate.receiveShadow = false;
       bedPlate.visible = false;
@@ -285,6 +556,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       });
       const underglowMesh = new THREE.Mesh(getUnderglowGeo(k.w), underglowMat);
       underglowMesh.position.set(wx, 0.268, wz);
+      underglowMesh.visible = false;
       keysGroup.add(underglowMesh);
 
       const decorMount = new THREE.Group();
@@ -299,51 +571,26 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       bldgMount.position.set(0, BED_TOP_Y - 0.008, 0);
       pivot.add(bldgMount);
 
-      const dewHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: TEX.warmGlowTex,
-        color: 0xfff0b8,
-        transparent: true,
-        opacity: 0.46,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }));
+      const dewHalo = new THREE.Sprite(sharedDewHaloMat);
       dewHalo.position.set(0, BED_TOP_Y + 0.44, 0);
       dewHalo.scale.set(0.62, 0.62, 1);
       dewHalo.visible = false;
       pivot.add(dewHalo);
 
       const legW = Math.min(0.68, k.w * 0.62);
-      const legMat = new THREE.MeshBasicMaterial({
-        map: TEX.makeLegendTexture(k.label, false),
-        transparent: true,
-        opacity: 0.18,
-        depthWrite: false,
-      });
-      const legPlane = new THREE.Mesh(new THREE.PlaneGeometry(legW, legW * 0.5), legMat);
+      const legGeo = TEX.makeAtlasPlaneGeo(legW, legW * 0.5, landLegendAtlas.uvMap[k.id]);
+      const legPlane = new THREE.Mesh(legGeo, landLegendMatIdle);
       legPlane.rotation.x = -Math.PI * 0.5;
       legPlane.position.set(-k.w * 0.5 + legW * 0.5 + 0.08, BED_TOP_Y + 0.012, 0.5 - legW * 0.25 - 0.08);
       legPlane.renderOrder = 6;
       pivot.add(legPlane);
 
-      // Sunlit frosted-glass prism rendered back-to-front by row for clean translucent layering
-      const prismGeo = prismGeoCache[code] || new THREE.BoxGeometry(k.w - 0.16, 1.0, 0.82);
-      const heatPrismMesh = new THREE.Mesh(prismGeo, HEAT.getCrystalMaterial(0, 0));
-      heatPrismMesh.position.set(0, 0.268 - KEY_PIVOT_Y, 0);
-      heatPrismMesh.scale.set(1, 0.08, 1);
-      heatPrismMesh.castShadow = false;
-      heatPrismMesh.receiveShadow = false;
-      heatPrismMesh.visible = false;
-      heatPrismMesh.renderOrder = 10 + k.r * 2;
-      heatPrismMesh.userData.hitKind = "key";
-      heatPrismMesh.userData.keyId = k.id;
-      pivot.add(heatPrismMesh);
-
       keyNodes[k.id] = {
         key: k, wx: wx, wz: wz, pivot: pivot, mainMesh: mainMesh, bedPlate: bedPlate,
-        underglowMat: underglowMat, decorMount: decorMount, plantMount: plantMount,
-        bldgMount: bldgMount, dewHalo: dewHalo, legPlane: legPlane, legMat: legMat,
-        heatPrismMesh: heatPrismMesh,
-        curSoil: "", curMatKey: "", curBuilding: "", curPlantKey: "", curLegendKey: "",
+        underglowMesh: underglowMesh, underglowMat: underglowMat, decorMount: decorMount,
+        plantMount: plantMount, bldgMount: bldgMount, dewHalo: dewHalo, legPlane: legPlane,
+        heatPrismMesh: null, isWaterKey: false,
+        curSoil: "", curMatKey: "", curBuilding: "", curPlantKey: "", curLegendKey: "L",
         heatTargetLift: 0.075, curHeatLift: 0.075,
         disp: 0, vel: 0, tilt: 0, tiltVel: 0,
         plantScale: 1.0, plantScaleVel: 0,
@@ -424,6 +671,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     mountLandmark("assets/models3d/garden/prop_flower_stall.glb",  "shop",    [ 5.16, 0.26, -3.06], 1.24, -0.10, false, [1.50, 1.45, 1.35]);
     mountLandmark("assets/models3d/garden/prop_flower_basket.glb", "bouquet", [ 1.44, 0.312, 2.04], 1.38,  0.22, false, [1.15, 0.95, 1.15]);
 
+    // Border accent flowers are lazy-mounted ONLY once player reaches each harvest milestone!
     [
       { glb: "flower_tulip.glb",     pos: [-6.65, 0.25,  2.76], sc: 0.92 },
       { glb: "flower_peony.glb",     pos: [-5.65, 0.25,  2.86], sc: 0.88 },
@@ -436,24 +684,16 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       { glb: "flower_lily.glb",      pos: [-7.88, 0.25,  1.65], sc: 0.88 },
       { glb: "flower_tulip.glb",     pos: [ 7.90, 0.25, -1.55], sc: 0.88 },
     ].forEach(function (acc, i) {
-      loadGlb("assets/models3d/garden/" + acc.glb).then(function (fg) {
-        if (!fg) return;
-        const c = fg.clone(true);
-        c.position.set(acc.pos[0], acc.pos[1], acc.pos[2]);
-        c.scale.setScalar(acc.sc);
-        c.rotation.y = i * 0.95;
-        enableShadows(c, true, false);
-        c.visible = false;
-        borderDecorGroup.add(c);
-        borderFlowerNodes.push({ node: c, reqHarvests: (i + 1) * 3 });
-        if (stateRef) c.visible = !heatmapMode && ((stateRef.totalHarvests || 0) >= (i + 1) * 3);
+      borderFlowerNodes.push({
+        glb: acc.glb, pos: acc.pos, sc: acc.sc, rotY: i * 0.95,
+        reqHarvests: (i + 1) * 3, node: null, loading: false,
       });
     });
 
     syncVisualState();
   }
 
-  // ── 6) Hero ORB, AI Gardening Buddy & Mini Mode Pocket Hillock ──
+  // ── 6) Hero ORB & Lazy Mini Mode Pocket Hillock ──
   function makeOrb(opts) {
     return window.createBloomOrbActor(THREE, loadGlb, enableShadows, function () { return animData; }, animPromise, opts);
   }
@@ -485,52 +725,68 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   });
   auraGroup.add(new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55).rotateX(-Math.PI * 0.5), auraMat));
 
-  const miniOrb = makeOrb({
-    parent: miniGroup,
-    hatId: "none",
-    withCan: true,
-    baseYaw: 0.30,
-    basePitch: -0.18,
-    propYaw: -0.26,
-    propPitch: 0.08,
-    propMount: new THREE.Vector3(0.86, -0.22, 0.36),
-    propScale: 2.10,
-    hitKind: "mini",
-    miniTarget: "orb",
-  });
-  miniOrb.root.scale.setScalar(0.42);
-  miniOrb.root.position.set(-0.82, 0.745, 0.18);
-
+  let miniBuilt = false;
+  let miniOrb = null;
   const miniFlowerNodes = [];
-  function mountMiniProp(glbPath, target, pos, scale, rotY, isFlower) {
-    loadGlb(glbPath).then(function (g) {
+  let miniButterflyGroup = null, miniLw = null, miniRw = null;
+  let currentHatId = "none";
+
+  function ensureMiniBuilt() {
+    if (miniBuilt) return;
+    miniBuilt = true;
+    loadGlb("assets/models3d/garden/mini_meadow_fw.glb").then(function (g) {
       if (!g) return;
       const c = g.clone(true);
-      c.position.set(pos[0], pos[1], pos[2]);
-      c.scale.setScalar(scale);
-      if (rotY) c.rotation.y = rotY;
-      enableShadows(c, true, true);
-      c.traverse(function (o) {
-        if (o.isMesh) { o.userData.hitKind = "mini"; o.userData.miniTarget = target; }
-      });
+      setupMeadowBase(c, true);
       miniGroup.add(c);
-      if (isFlower) miniFlowerNodes.push({ node: c, ph: pos[0] * 1.7 + pos[2] * 2.1 });
     });
-  }
-  mountMiniProp("assets/models3d/garden/flower_sunflower.glb",  "bouquet", [ 0.88, 0.37, -0.26], 1.06, -0.18, true);
-  mountMiniProp("assets/models3d/garden/flower_lavender.glb",   "bouquet", [ 1.46, 0.34, -0.20], 1.02,  0.30, true);
-  mountMiniProp("assets/models3d/garden/flower_tulip.glb",      "bouquet", [ 0.22, 0.30,  0.04], 1.08,  0.22, true);
-  mountMiniProp("assets/models3d/garden/flower_hydrangea.glb",  "bouquet", [ 0.96, 0.33,  0.26], 1.12, -0.35, true);
-  mountMiniProp("assets/models3d/garden/flower_chamomile.glb",  "bouquet", [ 1.62, 0.28,  0.22], 0.94,  0.55, true);
-  mountMiniProp("assets/models3d/garden/prop_flower_basket.glb","bouquet", [-0.26, 0.27,  0.46], 0.92,  0.20, false);
+    miniOrb = makeOrb({
+      parent: miniGroup,
+      hatId: currentHatId,
+      withCan: true,
+      baseYaw: 0.30,
+      basePitch: -0.18,
+      propYaw: -0.26,
+      propPitch: 0.08,
+      propMount: new THREE.Vector3(0.86, -0.22, 0.36),
+      propScale: 2.10,
+      hitKind: "mini",
+      miniTarget: "orb",
+    });
+    miniOrb.root.scale.setScalar(0.42);
+    miniOrb.root.position.set(-0.82, 0.745, 0.18);
+    if (currentHatId && currentHatId !== "none") miniOrb.setHat(currentHatId);
 
-  const miniButterflyGroup = new THREE.Group();
-  const miniWingGeo = new THREE.PlaneGeometry(0.13, 0.10);
-  const miniWingMat = new THREE.MeshBasicMaterial({ color: 0xf7cf68, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
-  const miniLw = new THREE.Mesh(miniWingGeo, miniWingMat); miniLw.position.x = -0.065;
-  const miniRw = new THREE.Mesh(miniWingGeo, miniWingMat); miniRw.position.x =  0.065;
-  miniButterflyGroup.add(miniLw); miniButterflyGroup.add(miniRw);
-  miniGroup.add(miniButterflyGroup);
+    function mountMiniProp(glbPath, target, pos, scale, rotY, isFlower) {
+      loadGlb(glbPath).then(function (g) {
+        if (!g) return;
+        const c = g.clone(true);
+        c.position.set(pos[0], pos[1], pos[2]);
+        c.scale.setScalar(scale);
+        if (rotY) c.rotation.y = rotY;
+        enableShadows(c, true, true);
+        c.traverse(function (o) {
+          if (o.isMesh) { o.userData.hitKind = "mini"; o.userData.miniTarget = target; }
+        });
+        miniGroup.add(c);
+        if (isFlower) miniFlowerNodes.push({ node: c, ph: pos[0] * 1.7 + pos[2] * 2.1 });
+      });
+    }
+    mountMiniProp("assets/models3d/garden/flower_sunflower.glb",  "bouquet", [ 0.88, 0.37, -0.26], 1.06, -0.18, true);
+    mountMiniProp("assets/models3d/garden/flower_lavender.glb",   "bouquet", [ 1.46, 0.34, -0.20], 1.02,  0.30, true);
+    mountMiniProp("assets/models3d/garden/flower_tulip.glb",      "bouquet", [ 0.22, 0.30,  0.04], 1.08,  0.22, true);
+    mountMiniProp("assets/models3d/garden/flower_hydrangea.glb",  "bouquet", [ 0.96, 0.33,  0.26], 1.12, -0.35, true);
+    mountMiniProp("assets/models3d/garden/flower_chamomile.glb",  "bouquet", [ 1.62, 0.28,  0.22], 0.94,  0.55, true);
+    mountMiniProp("assets/models3d/garden/prop_flower_basket.glb","bouquet", [-0.26, 0.27,  0.46], 0.92,  0.20, false);
+
+    miniButterflyGroup = new THREE.Group();
+    const miniWingGeo = new THREE.PlaneGeometry(0.13, 0.10);
+    const miniWingMat = new THREE.MeshBasicMaterial({ color: 0xf7cf68, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
+    miniLw = new THREE.Mesh(miniWingGeo, miniWingMat); miniLw.position.x = -0.065;
+    miniRw = new THREE.Mesh(miniWingGeo, miniWingMat); miniRw.position.x =  0.065;
+    miniButterflyGroup.add(miniLw); miniButterflyGroup.add(miniRw);
+    miniGroup.add(miniButterflyGroup);
+  }
 
   // ── 7) Clouds, Butterflies, Drifting Petals & Transient FX ──
   const cloudGroup = new THREE.Group();
@@ -562,9 +818,14 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   });
 
   const ambientGeo = new THREE.SphereGeometry(0.042, 8, 6);
+  const ambientPetalMats = [
+    new THREE.MeshBasicMaterial({ color: 0xf8c6d2, transparent: true, opacity: 0.74 }),
+    new THREE.MeshBasicMaterial({ color: 0xfff6ea, transparent: true, opacity: 0.74 }),
+    new THREE.MeshBasicMaterial({ color: 0xfbe08a, transparent: true, opacity: 0.74 }),
+  ];
   const ambientPetals = [];
   for (let i = 0; i < 24; i++) {
-    const m = new THREE.Mesh(ambientGeo, new THREE.MeshBasicMaterial({ color: 0xf8c6d2, transparent: true, opacity: 0.74 }));
+    const m = new THREE.Mesh(ambientGeo, ambientPetalMats[i % ambientPetalMats.length]);
     m.visible = false;
     fullGroup.add(m);
     ambientPetals.push({
@@ -670,9 +931,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1140);
   }
 
-  // ── 8) Camera, Theme & State Sync ──
+  // ── 8) Camera, Optional Endless Desktop Wallpaper Pasture, Theme & State Sync ──
   let viewW = 860, viewH = 378;
   let isMini = false;
+  let hostVisible = true;
+  let rafId = 0;
+  let lastRenderTs = 0;
+  let lastActiveTs = performance.now();
   let sunMood = "morning";
   let showClouds = true;
   let detailMode = false;
@@ -705,6 +970,123 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   let idleGazeTarget = { yaw: 0.16, pitch: -0.38, roll: 0 };
   let simTime = 0, lastTs = performance.now();
 
+  function markActive() {
+    lastActiveTs = performance.now();
+  }
+
+  function updateWallpaperPastureTheme() {
+    if (!wallpaperMode) {
+      scene.background = null;
+      scene.fog = null;
+      return;
+    }
+    const gold = sunMood === "golden";
+    const bgHex = gold ? 0xd8cd92 : 0xb2d18c;
+    scene.background = new THREE.Color(bgHex);
+    scene.fog = new THREE.Fog(bgHex, 34, 78);
+    if (wallpaperGroundMat && meadowGrassMatRef) {
+      wallpaperGroundMat.color.copy(meadowGrassMatRef.color);
+    }
+  }
+
+  function disposeWallpaperPasture() {
+    if (wallpaperPastureGroup) {
+      fullGroup.remove(wallpaperPastureGroup);
+      wallpaperPastureGroup = null;
+    }
+    if (wallpaperGroundGeo) { wallpaperGroundGeo.dispose(); wallpaperGroundGeo = null; }
+    if (wallpaperGroundMat) { wallpaperGroundMat.dispose(); wallpaperGroundMat = null; }
+    for (let i = 0; i < islandRimMeshes.length; i++) islandRimMeshes[i].visible = true;
+    scene.background = null;
+    scene.fog = null;
+  }
+
+  function ensureWallpaperPasture() {
+    for (let i = 0; i < islandRimMeshes.length; i++) islandRimMeshes[i].visible = false;
+    if (!wallpaperPastureGroup) {
+      wallpaperPastureGroup = new THREE.Group();
+      const baseCol = meadowGrassMatRef ? meadowGrassMatRef.color.clone() : new THREE.Color(0.2874, 0.4793, 0.1441);
+
+      // Single seamless, gently undulating Focus-Walk hillside meadow (zero sphere UV pinches, zero grid tiling!)
+      const rawPlane = new THREE.PlaneGeometry(132, 92, 56, 40);
+      rawPlane.rotateX(-Math.PI * 0.5);
+      const pos = rawPlane.attributes.position;
+      const uvs = new Float32Array(pos.count * 2);
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        // Smooth distance outside the 60-key garden footprint (8.675 x 3.46)
+        const ex = Math.max(0, Math.abs(vx) - 8.45);
+        const ez = Math.max(0, Math.abs(vz) - 3.30);
+        const edgeDist = Math.hypot(ex, ez);
+        const blend = Math.min(1, edgeDist / 5.5);
+        const smooth = blend * blend * (3 - 2 * blend);
+
+        // Gentle organic rolling pasture hills rising softly in the distance
+        const hillWave =
+          Math.sin(vx * 0.13 + 0.6) * Math.cos(vz * 0.18 - 0.4) * 0.52 +
+          Math.sin(vx * 0.07 - vz * 0.11 + 1.2) * 0.42 +
+          Math.max(0, (-vz - 5.5) * 0.065);
+        const vy = 0.236 + smooth * Math.max(-0.18, hillWave);
+        pos.setY(i, vy);
+
+        // Soft macro world UV + subtle low-frequency painterly sunlit grass shade variation
+        uvs[i * 2]     = (vx + 40.0) / 11.2;
+        uvs[i * 2 + 1] = (vz + 30.0) / 11.2;
+
+        const sunPatch = Math.sin(vx * 0.16 + vz * 0.12) * 0.5 + Math.cos(vx * 0.09 - vz * 0.19) * 0.5;
+        const lift = 1.0 + smooth * (0.04 + sunPatch * 0.07 + Math.max(0, hillWave) * 0.06);
+        cols[i * 3]     = Math.min(1.18, lift * (1.0 + smooth * sunPatch * 0.03));
+        cols[i * 3 + 1] = Math.min(1.16, lift);
+        cols[i * 3 + 2] = Math.min(1.12, lift * (1.0 - smooth * sunPatch * 0.025));
+      }
+      rawPlane.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+      rawPlane.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+      rawPlane.computeVertexNormals();
+
+      wallpaperGroundMat = new THREE.MeshStandardMaterial({
+        color: baseCol,
+        vertexColors: true,
+        map: TEX.mossTurfTex,
+        bumpMap: TEX.mossTurfTex,
+        bumpScale: 0.010,
+        roughness: 0.93,
+        metalness: 0.0,
+      });
+      wallpaperGroundGeo = rawPlane;
+      const groundMesh = new THREE.Mesh(rawPlane, wallpaperGroundMat);
+      groundMesh.userData.hitKind = "wallpaper_bg";
+      wallpaperPastureGroup.add(groundMesh);
+
+      // Scatter subtle wild meadow clover tufts across the surrounding rolling pasture (reuses loaded tuft GLB!)
+      const tuftGlb = getLoadedGlb("assets/models3d/garden/prop_meadow_tuft.glb");
+      if (tuftGlb) {
+        [
+          [-11.4, -4.6, 1.08], [-6.8, -5.8, 0.96], [ 2.6, -6.2, 1.05], [ 10.8, -5.0, 1.12],
+          [-12.2,  0.4, 1.02], [12.4,  0.8, 1.04], [-10.8,  5.2, 1.10], [ -2.4,  5.6, 0.98],
+          [  5.2,  5.4, 1.06], [11.6,  4.9, 1.00], [-14.2, -2.4, 1.15], [ 14.5, -2.1, 1.12],
+        ].forEach(function (tp, idx) {
+          const tc = tuftGlb.clone(true);
+          const vx = tp[0], vz = tp[1];
+          const ex = Math.max(0, Math.abs(vx) - 8.45);
+          const ez = Math.max(0, Math.abs(vz) - 3.30);
+          const b = Math.min(1, Math.hypot(ex, ez) / 5.5);
+          const sm = b * b * (3 - 2 * b);
+          const hw = Math.sin(vx * 0.13 + 0.6) * Math.cos(vz * 0.18 - 0.4) * 0.52 + Math.sin(vx * 0.07 - vz * 0.11 + 1.2) * 0.42 + Math.max(0, (-vz - 5.5) * 0.065);
+          tc.position.set(vx, 0.236 + sm * Math.max(-0.18, hw), vz);
+          tc.scale.setScalar(tp[2]);
+          tc.rotation.y = idx * 1.37;
+          tc.userData.hitKind = "wallpaper_bg";
+          wallpaperPastureGroup.add(tc);
+        });
+      }
+
+      fullGroup.add(wallpaperPastureGroup);
+    }
+    updateWallpaperPastureTheme();
+  }
+
   function updateCamera() {
     camera.aspect = Math.max(0.5, viewW / Math.max(1, viewH));
     camera.updateProjectionMatrix();
@@ -716,6 +1098,19 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const dir = new THREE.Vector3(0, 0.92, 1.82).normalize();
       camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 0.42, 0.04));
       camera.lookAt(0, 0.42, 0.04);
+      return;
+    }
+
+    if (wallpaperMode) {
+      const spanW = heatmapMode ? 24.4 : 23.8;
+      const spanH = heatmapMode ? 12.8 : 12.2;
+      const dist = Math.max((spanW * 0.5) / tanH, (spanH * 0.5) / tanV) * 1.02;
+      const dir = heatmapMode
+        ? new THREE.Vector3(0, 1.15, 1.14).normalize()
+        : new THREE.Vector3(0, 1.24, 1.04).normalize();
+      const target = new THREE.Vector3(0.0, heatmapMode ? 0.36 : 0.26, -0.18);
+      camera.position.copy(dir.multiplyScalar(dist)).add(target);
+      camera.lookAt(target);
       return;
     }
 
@@ -733,10 +1128,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   function resize(w, h) {
     viewW = Math.max(180, Math.round(w));
     viewH = Math.max(56, Math.round(h));
-    renderer.setPixelRatio(Math.min(3, Math.max(window.devicePixelRatio || 2, 2)));
+    const maxDpr = (wallpaperMode || viewW > 1400) ? 1.5 : 2.0;
+    renderer.setPixelRatio(Math.min(maxDpr, window.devicePixelRatio || 1));
     renderer.setSize(viewW, viewH, false);
     updateCamera();
-    if (isMini) miniOrb.step(0.016, simTime);
+    markActive();
+    if (isMini) { if (miniOrb) miniOrb.step(0.016, simTime); }
     else heroOrb.step(0.016, simTime);
     renderer.render(scene, camera);
   }
@@ -744,7 +1141,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   function applyThemeColors() {
     const gold = sunMood === "golden";
     renderer.toneMappingExposure = gold ? 1.06 : 1.00;
-    scene.environment = gold ? goldenEnv.texture : morningEnv.texture;
+    ensureStudioEnv(gold);
     scene.environmentIntensity = gold ? 0.50 : 0.56;
 
     hemiLight.color.setHex(gold ? 0xffe4b8 : 0xf4faff);
@@ -763,17 +1160,25 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     auraGroup.visible = !heatmapMode;
     auraMat.opacity = gold ? 0.44 : 0.30;
 
+    const petalPalette = gold ? [0xfad89a, 0xf6b8a2, 0xfff0c8] : [0xf8c6d2, 0xfff6ea, 0xfbe08a];
+    for (let pi = 0; pi < ambientPetalMats.length; pi++) {
+      ambientPetalMats[pi].color.setHex(petalPalette[pi]);
+    }
+
     Object.keys(SOIL_STYLE).forEach(function (sid) {
       const s = SOIL_STYLE[sid];
       if (s.water) {
-        soilWaterMats[sid].color.setHex(gold ? s.golden : s.morning);
-        soilWaterMats[sid].emissive.setHex(gold ? s.emitG : s.emitM);
-        soilWaterMats[sid].emissiveIntensity = gold ? s.emitStrG : s.emitStrM;
-        soilBedMats[sid].color.setHex(gold ? s.bedG : s.bedM);
+        if (soilWaterMats[sid]) {
+          soilWaterMats[sid].color.setHex(gold ? s.golden : s.morning);
+          soilWaterMats[sid].emissive.setHex(gold ? s.emitG : s.emitM);
+          soilWaterMats[sid].emissiveIntensity = gold ? s.emitStrG : s.emitStrM;
+          soilBedMats[sid].color.setHex(gold ? s.bedG : s.bedM);
+        }
       } else {
         soilLandMats[sid].color.setHex(gold ? s.golden : s.morning);
       }
     });
+    updateWallpaperPastureTheme();
   }
 
   function getKeySoilId(kid) {
@@ -815,6 +1220,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         kn.curMatKey = matKey;
         kn.bedPlate.visible = !!st.water;
         if (st.water) {
+          ensurePondMaterial(matKey);
           kn.mainMesh.material = soilWaterMats[matKey];
           kn.bedPlate.material = soilBedMats[matKey];
         } else {
@@ -898,14 +1304,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
       kn.decorMount.visible = !heatmapMode && (!bldgId || sid === "pond");
 
-      // 2) Corner legend texture (water vs land ink)
+      // 2) Corner legend atlas palette (water vs land ink, zero per-key textures!)
       const legKey = st.water ? "W" : "L";
+      kn.isWaterKey = !!st.water;
       if (kn.curLegendKey !== legKey) {
         kn.curLegendKey = legKey;
-        const old = kn.legMat.map;
-        kn.legMat.map = TEX.makeLegendTexture(k.label, !!st.water);
-        kn.legMat.needsUpdate = true;
-        if (old) old.dispose();
+        if (st.water) ensureWaterLegendMats();
+        kn.legPlane.material = st.water ? waterLegendMatIdle : landLegendMatIdle;
       }
 
       // 3) Functional garden building
@@ -1033,7 +1438,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       kn.plantMount.visible = !!wantPlantGlb && !heatmapMode;
       kn.dewHalo.visible = wantDew && !heatmapMode;
 
-      // 5) Sunlit frosted-glass 3D heatmap prism toggle
+      // 5) Sunlit frosted-glass 3D heatmap prism toggle (lazy loaded on demand!)
       if (heatmapMode) {
         const presses = (stateRef && stateRef.keyPresses && stateRef.keyPresses[k.id]) || 0;
         const perceptual = HEAT.computeHeatNorm(presses, maxHeat);
@@ -1042,14 +1447,17 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         kn.mainMesh.visible = false;
         kn.bedPlate.visible = false;
         kn.legPlane.visible = false;
-        kn.heatPrismMesh.visible = true;
-        kn.heatPrismMesh.material = HEAT.getCrystalMaterial(presses, perceptual);
+        if (kn.heatPrismMesh) {
+          kn.heatPrismMesh.visible = true;
+          kn.heatPrismMesh.material = HEAT.getCrystalMaterial(presses, perceptual);
+        }
       } else {
         kn.heatTargetLift = 0.075;
-        kn.heatPrismMesh.visible = false;
+        if (kn.heatPrismMesh) kn.heatPrismMesh.visible = false;
         kn.mainMesh.visible = true;
         kn.legPlane.visible = true;
         kn.bedPlate.visible = !!st.water;
+        if (st.water) ensurePondMaterial(matKey);
         kn.mainMesh.material = st.water ? soilWaterMats[matKey] : soilLandMats[matKey];
       }
     });
@@ -1059,7 +1467,24 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
 
     const harvCnt = (stateRef && stateRef.totalHarvests) || 0;
     for (let bi = 0; bi < borderFlowerNodes.length; bi++) {
-      borderFlowerNodes[bi].node.visible = !heatmapMode && harvCnt >= borderFlowerNodes[bi].reqHarvests;
+      const bf = borderFlowerNodes[bi];
+      const unlocked = harvCnt >= bf.reqHarvests;
+      if (unlocked && !bf.node && !bf.loading) {
+        bf.loading = true;
+        loadGlb("assets/models3d/garden/" + bf.glb).then(function (fg) {
+          if (!fg) return;
+          const c = fg.clone(true);
+          c.position.set(bf.pos[0], bf.pos[1], bf.pos[2]);
+          c.scale.setScalar(bf.sc);
+          c.rotation.y = bf.rotY;
+          enableShadows(c, true, false);
+          c.visible = !heatmapMode;
+          borderDecorGroup.add(c);
+          bf.node = c;
+        });
+      } else if (bf.node) {
+        bf.node.visible = !heatmapMode && unlocked;
+      }
     }
 
     for (let li = 0; li < landmarkNodes.length; li++) {
@@ -1119,17 +1544,21 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     return { kind: "empty" };
   }
 
-  // ── 10) Main 60fps Animation Loop ──
+  // ── 10) Main Adaptive Animation Loop (60fps Active -> 20fps Calm Idle -> 0fps Hidden) ──
+  let anyKeyAnimating = false;
   function renderStep(dt) {
     simTime += dt;
-    TEX.voronoiTex.offset.x = (simTime * 0.013) % 1;
-    TEX.voronoiTex.offset.y = (simTime * 0.008) % 1;
+    if (TEX.hasVoronoiTex()) {
+      const vt = TEX.getVoronoiTex();
+      vt.offset.x = (simTime * 0.013) % 1;
+      vt.offset.y = (simTime * 0.008) % 1;
+    }
 
     idleActTimer -= dt;
     if (idleActTimer <= 0) {
       const idleClips = ["lookAround", "glassesPush", "wink", "grooving", "stretching", "thinking"];
       const pick = idleClips[Math.floor(Math.random() * idleClips.length)];
-      if (isMini && !miniOrb.oneshot) miniOrb.playOneshot(pick);
+      if (isMini && miniOrb && !miniOrb.oneshot) miniOrb.playOneshot(pick);
       else if (!isMini && !heroOrb.oneshot && heroOrb.celebrateTimer <= 0) heroOrb.playOneshot(pick);
       idleActTimer = 4.2 + Math.random() * 3.8;
     }
@@ -1151,23 +1580,29 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       heroOrb.targetYaw = idleGazeTarget.yaw;
       heroOrb.targetPitch = idleGazeTarget.pitch;
       heroOrb.targetRoll = idleGazeTarget.roll;
-      miniOrb.targetYaw = idleGazeTarget.yaw * 0.75;
-      miniOrb.targetPitch = -0.14 + (idleGazeTarget.pitch + 0.40) * 0.6;
+      if (miniOrb) {
+        miniOrb.targetYaw = idleGazeTarget.yaw * 0.75;
+        miniOrb.targetPitch = -0.14 + (idleGazeTarget.pitch + 0.40) * 0.6;
+      }
     }
 
     if (isMini) {
-      miniOrb.root.position.y = 0.745 + Math.min(0.24, miniOrb.hopY * 0.26);
-      miniOrb.step(dt, simTime);
+      if (miniOrb) {
+        miniOrb.root.position.y = 0.745 + Math.min(0.24, miniOrb.hopY * 0.26);
+        miniOrb.step(dt, simTime);
+      }
       for (let i = 0; i < miniFlowerNodes.length; i++) {
         const mf = miniFlowerNodes[i];
         mf.node.rotation.z = Math.sin(simTime * 1.65 + mf.ph) * 0.055;
       }
-      const ba = simTime * 0.85 + 0.6;
-      miniButterflyGroup.position.set(0.88 + Math.cos(ba) * 0.72, 1.18 + Math.sin(simTime * 2.6) * 0.14, Math.sin(ba * 1.5) * 0.36);
-      miniButterflyGroup.rotation.y = Math.atan2(-Math.sin(ba) * 0.72, Math.cos(ba * 1.5) * 0.36 * 1.5);
-      const bflap = Math.sin(simTime * 16.0) * 0.72;
-      miniLw.rotation.y =  bflap;
-      miniRw.rotation.y = -bflap;
+      if (miniButterflyGroup) {
+        const ba = simTime * 0.85 + 0.6;
+        miniButterflyGroup.position.set(0.88 + Math.cos(ba) * 0.72, 1.18 + Math.sin(simTime * 2.6) * 0.14, Math.sin(ba * 1.5) * 0.36);
+        miniButterflyGroup.rotation.y = Math.atan2(-Math.sin(ba) * 0.72, Math.cos(ba * 1.5) * 0.36 * 1.5);
+        const bflap = Math.sin(simTime * 16.0) * 0.72;
+        miniLw.rotation.y =  bflap;
+        miniRw.rotation.y = -bflap;
+      }
       renderer.render(scene, camera);
       return;
     }
@@ -1177,6 +1612,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       (DATA.NEIGHBORS[hoveredKeyId] || []).forEach(function (nid) { highlightSet[nid] = true; });
     }
 
+    sharedDewHaloMat.opacity = (0.48 + 0.18 * Math.sin(simTime * 2.8)) * 0.62;
+    anyKeyAnimating = false;
     const steps = dt > 0.025 ? 2 : 1;
     const stepDt = dt / steps;
     DATA.KEYBOARD_LAYOUT.forEach(function (k) {
@@ -1195,11 +1632,15 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         kn.plantScaleVel += ((1.0 - kn.plantScale) * 195 - kn.plantScaleVel * 15) * stepDt;
         kn.plantScale = Math.max(0.45, Math.min(1.28, kn.plantScale + kn.plantScaleVel * stepDt));
       }
+      if (Math.abs(kn.vel) > 0.02 || Math.abs(kn.disp - tgtY) > 0.002 || kn.pulse > 0.02 || kn.aiPulse > 0.02) {
+        anyKeyAnimating = true;
+      }
 
       if (heatmapMode) {
         const tgtLift = kn.heatTargetLift + kn.hover * 0.08;
         kn.curHeatLift += (tgtLift - kn.curHeatLift) * Math.min(1, dt * 11);
-        kn.heatPrismMesh.scale.set(1.0, Math.max(0.05, kn.curHeatLift), 1.0);
+        if (Math.abs(tgtLift - kn.curHeatLift) > 0.004) anyKeyAnimating = true;
+        if (kn.heatPrismMesh) kn.heatPrismMesh.scale.set(1.0, Math.max(0.05, kn.curHeatLift), 1.0);
       } else {
         kn.curHeatLift = 0.075;
       }
@@ -1217,44 +1658,43 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
 
       if (kn.dewHalo.visible) {
-        kn.dewHalo.material.opacity = (0.48 + 0.22 * Math.sin(simTime * 2.8 + kn.phase)) * 0.62;
         const dsc = 0.56 + 0.12 * Math.sin(simTime * 2.2 + kn.phase);
         kn.dewHalo.scale.set(dsc, dsc, 1);
       }
 
       if (!heatmapMode) {
         const isGuide = !!(guideKeyId && guideKeyId === k.id);
-        const baseOp = (detailMode || isGuide) ? 0.94 : 0.16;
-        kn.legMat.opacity = Math.min(0.98, baseOp + kn.pulse * 0.55 + kn.hover * 0.42);
         const wantFront = detailMode || isGuide;
-        if (kn.legMat.depthTest === wantFront) {
-          kn.legMat.depthTest = !wantFront;
-          kn.legMat.needsUpdate = true;
-        }
+        const wantHi = !wantFront && (kn.pulse > 0.12 || kn.hover > 0.18);
+        const wantMat = kn.isWaterKey
+          ? (wantFront ? waterLegendMatFront : (wantHi ? waterLegendMatHi : waterLegendMatIdle))
+          : (wantFront ? landLegendMatFront : (wantHi ? landLegendMatHi : landLegendMatIdle));
+        if (kn.legPlane.material !== wantMat) kn.legPlane.material = wantMat;
         kn.legPlane.position.y = BED_TOP_Y + (wantFront ? 0.12 : 0.012);
       }
 
+      let ugOp = 0;
       if (kn.aiPulse > 0.02) {
         kn.underglowMat.color.setHex(0x7ce4a8);
-        kn.underglowMat.opacity = kn.aiPulse * 0.42;
+        ugOp = kn.aiPulse * 0.42;
       } else if (selectedEditKeyId && selectedEditKeyId === k.id) {
         kn.underglowMat.color.setHex(0x256bff);
-        kn.underglowMat.opacity = 0.62;
+        ugOp = 0.62;
       } else if (guideKeyId && guideKeyId === k.id && !heatmapMode) {
         kn.underglowMat.color.setHex(0x3b82ff);
-        kn.underglowMat.opacity = 0.54 + 0.24 * Math.sin(simTime * 4.4);
+        ugOp = 0.54 + 0.24 * Math.sin(simTime * 4.4);
       } else if (highlightSet[k.id] || (paintMode && kn.hover > 0.08)) {
         kn.underglowMat.color.setHex(0x256bff);
-        kn.underglowMat.opacity = 0.50;
+        ugOp = 0.50;
       } else if (kn.pulse > 0.02) {
         kn.underglowMat.color.setHex(0xfff0c4);
-        kn.underglowMat.opacity = kn.pulse * 0.28;
+        ugOp = kn.pulse * 0.28;
       } else if (kn.hover > 0.06) {
         kn.underglowMat.color.setHex(heatmapMode ? 0x256bff : 0xfff6dc);
-        kn.underglowMat.opacity = kn.hover * (heatmapMode ? 0.38 : 0.24);
-      } else {
-        kn.underglowMat.opacity = 0;
+        ugOp = kn.hover * (heatmapMode ? 0.38 : 0.24);
       }
+      kn.underglowMat.opacity = ugOp;
+      kn.underglowMesh.visible = ugOp > 0.005;
     });
 
     if (guideBeaconMesh) {
@@ -1456,7 +1896,6 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (u >= 1) { fxGroup.remove(p.mesh); p.mesh.material.dispose(); harvestPetals3d.splice(i, 1); }
     }
 
-    const petalPalette = sunMood === "golden" ? [0xfad89a, 0xf6b8a2, 0xfff0c8] : [0xf8c6d2, 0xfff6ea, 0xfbe08a];
     for (let i = 0; i < ambientPetals.length; i++) {
       const a = ambientPetals[i];
       if (heatmapMode) { a.mesh.visible = false; continue; }
@@ -1466,61 +1905,113 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (a.y < 0.35 || a.x > 8.8) { a.y = 2.8 + Math.random() * 0.8; a.x = -8.2 + Math.random() * 14.0; }
       a.mesh.scale.set(1.05, 0.28, 0.72);
       a.mesh.rotation.set(simTime + a.ph, simTime * 1.15, a.ph);
-      a.mesh.material.color.setHex(petalPalette[i % petalPalette.length]);
       a.mesh.position.set(a.x, a.y, a.z);
     }
 
     renderer.render(scene, camera);
   }
 
+  function isSceneActive(ts) {
+    if (ts - lastActiveTs < 2200) return true;
+    if (anyKeyAnimating || ripples3d.length > 0 || motes3d.length > 0 || harvestPetals3d.length > 0) return true;
+    if (heroOrb.hopY > 0.005 || heroOrb.celebrateTimer > 0 || heroWalkBlend > 0.02) return true;
+    if (miniOrb && isMini && (miniOrb.hopY > 0.005 || miniOrb.celebrateTimer > 0)) return true;
+    if (aiActive || fertTourTimer > 0 || guideKeyId || landmarkBeaconKind || paintMode) return true;
+    return false;
+  }
+
   function step(ts) {
-    requestAnimationFrame(step);
-    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) * 0.001));
+    if (!hostVisible) {
+      rafId = 0;
+      return;
+    }
+    rafId = requestAnimationFrame(step);
+    const active = isSceneActive(ts);
+    const minInterval = active ? 15 : (wallpaperMode ? 55 : 48);
+    if (lastRenderTs > 0 && (ts - lastRenderTs) < minInterval) return;
+    const dt = Math.min(0.055, Math.max(0.001, (ts - lastTs) * 0.001));
     lastTs = ts;
+    lastRenderTs = ts;
     renderStep(dt);
+  }
+
+  function startLoop() {
+    if (!rafId && hostVisible) {
+      lastTs = performance.now();
+      lastRenderTs = 0;
+      rafId = requestAnimationFrame(step);
+    }
   }
 
   loadAllKeyGeos().then(function () {
     buildAll60Keys();
     applyThemeColors();
   });
-  requestAnimationFrame(step);
+  startLoop();
 
   return {
     resize: resize,
     tick: function (dtSec) { renderStep(Math.min(0.05, Math.max(0.004, dtSec || 0.0416))); },
-    syncState: function (st) { stateRef = st; syncVisualState(); },
+    syncState: function (st) { stateRef = st; syncVisualState(); markActive(); },
+    setHostVisible: function (vis) {
+      const next = !!vis;
+      if (hostVisible === next) return;
+      hostVisible = next;
+      if (!hostVisible) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      } else {
+        markActive();
+        startLoop();
+      }
+    },
     setMiniMode: function (mini) {
       isMini = !!mini;
+      if (isMini) ensureMiniBuilt();
       fullGroup.visible = !isMini;
       miniGroup.visible = isMini;
       hoveredKeyId = "";
       updateCamera();
-      if (isMini) miniOrb.step(0.016, simTime);
+      markActive();
+      if (isMini) { if (miniOrb) miniOrb.step(0.016, simTime); }
       else heroOrb.step(0.016, simTime);
       renderer.render(scene, camera);
+    },
+    setWallpaperMode: function (on) {
+      const next = !!on;
+      if (wallpaperMode === next) return;
+      wallpaperMode = next;
+      if (wallpaperMode) ensureWallpaperPasture();
+      else disposeWallpaperPasture();
+      resize(viewW, viewH);
     },
     setSunMood: function (mood) {
       sunMood = mood === "golden" ? "golden" : "morning";
       applyThemeColors();
       syncVisualState();
-      if (isMini) miniOrb.step(0.016, simTime);
+      markActive();
+      if (isMini) { if (miniOrb) miniOrb.step(0.016, simTime); }
       else heroOrb.step(0.016, simTime);
       renderer.render(scene, camera);
     },
-    setCloudsVisible: function (on) { showClouds = !!on; cloudGroup.visible = showClouds && !heatmapMode; },
-    setDetailMode: function (on) { detailMode = !!on; },
+    setCloudsVisible: function (on) { showClouds = !!on; cloudGroup.visible = showClouds && !heatmapMode; markActive(); },
+    setDetailMode: function (on) { detailMode = !!on; markActive(); },
     setHeatmap: function (on) {
       heatmapMode = !!on;
-      applyThemeColors(); updateCamera(); syncVisualState();
+      if (heatmapMode) {
+        ensureHeatmapPrisms();
+      } else {
+        HEAT.releaseFloor();
+      }
+      applyThemeColors(); updateCamera(); syncVisualState(); markActive();
     },
-    setPaintMode: function (pm) { paintMode = pm || null; },
-    setGuideKey: function (kid) { guideKeyId = kid || ""; },
-    setLandmarkBeacon: function (kind) { landmarkBeaconKind = kind || ""; },
-    setSelectedEditKey: function (kid) { selectedEditKeyId = kid || ""; },
+    setPaintMode: function (pm) { paintMode = pm || null; markActive(); },
+    setGuideKey: function (kid) { guideKeyId = kid || ""; markActive(); },
+    setLandmarkBeacon: function (kind) { landmarkBeaconKind = kind || ""; markActive(); },
+    setSelectedEditKey: function (kid) { selectedEditKeyId = kid || ""; markActive(); },
     setAiActive: function (on) {
       const wasActive = aiActive;
       aiActive = !!on;
+      markActive();
       if (aiActive && !wasActive && !heatmapMode) {
         const tgt = pickMeadowRoamKey(heroPos.x, heroPos.z);
         if (tgt) {
@@ -1537,25 +2028,37 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       heroOrb.setClip((aiActive || fertTourTimer > 0) ? "working" : "available");
       renderer.render(scene, camera);
     },
-    setHat: function (hatId) { heroOrb.setHat(hatId); miniOrb.setHat(hatId); },
+    setHat: function (hatId) {
+      currentHatId = hatId || "none";
+      heroOrb.setHat(currentHatId);
+      if (miniOrb) miniOrb.setHat(currentHatId);
+      markActive();
+    },
     lookAtPixel: function (px, py) {
+      markActive();
       const nx = (px / Math.max(1, viewW)) * 2 - 1;
       const ny = (py / Math.max(1, viewH)) * 2 - 1;
       heroOrb.targetYaw   = Math.max(-0.48, Math.min(0.48, nx * 0.44 + 0.10));
       heroOrb.targetPitch = Math.max(-0.56, Math.min(-0.20, -0.38 + ny * 0.16));
       heroOrb.targetRoll  = -nx * 0.08;
-      miniOrb.targetYaw   = Math.max(-0.42, Math.min(0.42, nx * 0.42 + 0.14));
-      miniOrb.targetPitch = Math.max(-0.30, Math.min(0.08, -0.14 + ny * 0.14));
+      if (miniOrb) {
+        miniOrb.targetYaw   = Math.max(-0.42, Math.min(0.42, nx * 0.42 + 0.14));
+        miniOrb.targetPitch = Math.max(-0.30, Math.min(0.08, -0.14 + ny * 0.14));
+      }
       gazeHoldTimer = 1.6;
     },
     setHover: function (hit) {
-      hoveredKeyId = (hit && hit.kind === "key") ? hit.keyId : "";
-      hoveredLandmark = (hit && hit.kind === "landmark") ? hit.landmark : "";
+      const nextK = (hit && hit.kind === "key") ? hit.keyId : "";
+      const nextL = (hit && hit.kind === "landmark") ? hit.landmark : "";
+      if (nextK !== hoveredKeyId || nextL !== hoveredLandmark) markActive();
+      hoveredKeyId = nextK;
+      hoveredLandmark = nextL;
     },
     hitTest: hitTest,
     pressKey: function (kid, isAi) {
       const kn = keyNodes[kid];
       if (!kn) return;
+      markActive();
       kn.vel = Math.min(kn.vel, -4.4);
       kn.disp = Math.min(kn.disp, -0.048);
       kn.tiltVel = Math.max(kn.tiltVel, 0.95);
@@ -1569,7 +2072,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         heroWaterPause = 0;
         heroOrb.impulseSquash(-1.3);
         heroOrb.nudgeProp(1.25);
-        miniOrb.nudgeProp(0.95);
+        if (miniOrb) miniOrb.nudgeProp(0.95);
       } else {
         const dx = kn.wx - heroPos.x, dz = kn.wz - heroPos.z;
         heroOrb.targetYaw   = Math.max(-0.46, Math.min(0.46, dx * 0.068));
@@ -1577,7 +2080,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         heroOrb.targetRoll  = Math.max(-0.09, Math.min(0.09, -dx * 0.012));
         gazeHoldTimer = 1.5;
         heroOrb.nudgeProp(0.75);
-        miniOrb.nudgeProp(0.75);
+        if (miniOrb) miniOrb.nudgeProp(0.75);
       }
 
       if (!isMini && !heatmapMode) {
@@ -1593,8 +2096,9 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
     },
     celebrateHarvest: function (kid, flower, isDew, label) {
+      markActive();
       heroOrb.celebrate(isDew);
-      miniOrb.celebrate(isDew);
+      if (miniOrb) miniOrb.celebrate(isDew);
       if (isMini || heatmapMode) return;
       const kn = keyNodes[kid];
       if (!kn) return;
@@ -1605,10 +2109,11 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (label) popHtmlText(label, new THREE.Vector3(kn.wx, 1.12, kn.wz), isDew ? "#ffe38f" : "#ffffff");
     },
     splashWaterToKey: function (kid) {
+      markActive();
       const kn = keyNodes[kid];
       heroOrb.nudgeProp(1.35);
       heroOrb.hop(1.45);
-      miniOrb.nudgeProp(1.2);
+      if (miniOrb) miniOrb.nudgeProp(1.2);
       if (!kn || isMini || heatmapMode) return;
       const dx = kn.wx - heroPos.x;
       heroOrb.targetYaw = Math.max(-0.52, Math.min(0.52, dx * 0.08));
@@ -1621,13 +2126,15 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       spawnMotes3d(kn.wx, 0.56, kn.wz, 4, 0x9ce0ff);
     },
     celebrateBouquet: function (label) {
+      markActive();
       heroOrb.celebrate(true);
-      miniOrb.celebrate(true);
+      if (miniOrb) miniOrb.celebrate(true);
       if (isMini || heatmapMode) return;
       spawnMotes3d(1.44, 0.76, 2.04, 8, 0xffe296);
       if (label) popHtmlText(label, new THREE.Vector3(1.44, 1.26, 2.04), "#fff0b0");
     },
     celebrateFertilizerGain: function (label) {
+      markActive();
       heroOrb.impulseSquash(-1.8);
       heroOrb.hop(1.35);
       heroOrb.nudgeProp(1.2);
@@ -1637,6 +2144,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (label) popHtmlText(label, new THREE.Vector3(heroPos.x, 1.38, heroPos.z), "#b8f5c8");
     },
     celebrateTillStep: function (kid) {
+      markActive();
       if (isMini || heatmapMode) return;
       const kn = keyNodes[kid];
       if (!kn) return;
@@ -1644,6 +2152,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       popHtmlText("翻土 1/2", new THREE.Vector3(kn.wx, 0.96, kn.wz), "#f2e6c8");
     },
     celebrateTill: function (kid, label) {
+      markActive();
       heroOrb.hop(1.35);
       heroOrb.nudgeProp(1.1);
       if (isMini || heatmapMode) return;
@@ -1656,8 +2165,9 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (label) popHtmlText(label, new THREE.Vector3(kn.wx, 1.06, kn.wz), "#fff6da");
     },
     triggerFertilizerShower: function (label) {
+      markActive();
       heroOrb.celebrate(true);
-      miniOrb.celebrate(true);
+      if (miniOrb) miniOrb.celebrate(true);
       fertTourTimer = 7.5;
       if (!heatmapMode) {
         const firstTgt = pickMeadowRoamKey(heroPos.x, heroPos.z);
@@ -1681,22 +2191,40 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (label) popHtmlText(label, new THREE.Vector3(0, 1.42, 0.2), "#ffe69c");
     },
     popCoins: function (kid, label) {
+      markActive();
       const kn = keyNodes[kid];
       if (!kn || isMini || heatmapMode) return;
       spawnMotes3d(kn.wx, 0.62, kn.wz, 3, 0xffe096);
       if (label) popHtmlText(label, new THREE.Vector3(kn.wx, 1.04, kn.wz), "#fff0b0");
     },
     pokeOrb: function () {
-      heroOrb.impulseSquash(-3.8); miniOrb.impulseSquash(-3.8);
-      heroOrb.hop(2.1); miniOrb.hop(1.6);
+      markActive();
+      heroOrb.impulseSquash(-3.8); if (miniOrb) miniOrb.impulseSquash(-3.8);
+      heroOrb.hop(2.1); if (miniOrb) miniOrb.hop(1.6);
       heroOrb.playOneshot("squished", ["unsquishing", "petted"]);
-      miniOrb.playOneshot("squished", ["unsquishing", "petted"]);
+      if (miniOrb) miniOrb.playOneshot("squished", ["unsquishing", "petted"]);
       if (!isMini && !heatmapMode) {
         spawnMotes3d(heroOrb.root.position.x, 1.22, heroOrb.root.position.z, 4, 0xffe096);
       }
     },
     getHeroPos: function () {
       return { x: heroPos.x, z: heroPos.z, homeX: HERO_HOME.x, homeZ: HERO_HOME.z, roaming: !heatmapMode && (aiActive || fertTourTimer > 0) };
+    },
+    getMemStats: function () {
+      return {
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        programs: renderer.info.programs ? renderer.info.programs.length : 0,
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        glbLoadedCount: Object.keys(glbReady).length,
+        hasVoronoiTex: TEX.hasVoronoiTex(),
+        miniBuilt: miniBuilt,
+        heatPrismsLoaded: heatPrismsLoaded,
+        wallpaperMode: wallpaperMode,
+        hasWallpaperPasture: !!wallpaperPastureGroup,
+        pixelRatio: renderer.getPixelRatio(),
+      };
     },
     getKeyRect: function (kid) {
       const kn = keyNodes[kid];

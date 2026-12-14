@@ -1,11 +1,15 @@
-/* Typebloom — Cohesive Botanical Audio Engine (Music / Ambience / Tactile Wood SFX / Key Tap) */
+/* Typebloom — Ultra-Lean Botanical Audio Engine (Web Audio SFX Buffers + On-Demand Streaming Loops) */
 window.createBloomAudio = function createBloomAudio(getState) {
-  const sfxCache = {};
+  const sfxBuffers = {};
+  const sfxPending = {};
+  const fallbackEls = {};
   const lastKindAt = {};
   const activeGroup = {};
   const bloomVoices = [];
   const debugStats = { counts: {}, lastKind: "", lastAt: 0, suppressed: 0 };
 
+  let audioCtx = null;
+  let suspendTimer = null;
   let bgmEl = null;
   let ambEl = null;
   let hostVisible = true;
@@ -36,6 +40,31 @@ window.createBloomAudio = function createBloomAudio(getState) {
     return hostVisible;
   }
 
+  function getAudioCtx() {
+    if (audioCtx) return audioCtx;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    try {
+      audioCtx = new Ctor();
+    } catch (_) {
+      audioCtx = null;
+    }
+    return audioCtx;
+  }
+
+  function scheduleCtxSuspend() {
+    if (suspendTimer) clearTimeout(suspendTimer);
+    suspendTimer = setTimeout(function () {
+      suspendTimer = null;
+      if (audioCtx && audioCtx.state === "running" && bloomVoices.length === 0) {
+        const anyActive = Object.keys(activeGroup).some(function (g) { return !!activeGroup[g]; });
+        if (!anyActive) {
+          audioCtx.suspend().catch(function () {});
+        }
+      }
+    }, 4500);
+  }
+
   function applyLoopVolumes() {
     const st = getState();
     if (!st || !st.audio) return;
@@ -62,7 +91,7 @@ window.createBloomAudio = function createBloomAudio(getState) {
   }
 
   function triggerDuck(holdMs) {
-    duckTarget = 0.62; // ~ -4 dB calm space for wooden marimba / paper wrap flourish
+    duckTarget = 0.62;
     if (!duckRampTimer) duckRampTimer = setInterval(stepDuckRamp, 35);
     if (duckReleaseTimer) clearTimeout(duckReleaseTimer);
     duckReleaseTimer = setTimeout(function () {
@@ -72,78 +101,138 @@ window.createBloomAudio = function createBloomAudio(getState) {
     }, holdMs || 950);
   }
 
-  function stopClip(el) {
-    if (!el) return;
+  function stopVoice(v) {
+    if (!v) return;
     try {
-      el.pause();
-      el.currentTime = 0;
+      if (v.src && typeof v.src.stop === "function") v.src.stop();
+      if (v.el) { v.el.pause(); v.el.currentTime = 0; }
     } catch (_) {}
   }
 
   function stopAllSfx() {
-    while (bloomVoices.length) stopClip(bloomVoices.pop());
+    while (bloomVoices.length) stopVoice(bloomVoices.pop());
     Object.keys(activeGroup).forEach(function (g) {
       if (activeGroup[g]) {
-        stopClip(activeGroup[g]);
+        stopVoice(activeGroup[g]);
         activeGroup[g] = null;
       }
     });
+  }
+
+  function unloadMediaEl(el) {
+    if (!el) return null;
+    try {
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+    } catch (_) {}
+    return null;
+  }
+
+  function registerVoice(voice, group) {
+    const cleanup = function () {
+      if (group === "bloom") {
+        const i = bloomVoices.indexOf(voice);
+        if (i >= 0) bloomVoices.splice(i, 1);
+      } else if (group && activeGroup[group] === voice) {
+        activeGroup[group] = null;
+      }
+      scheduleCtxSuspend();
+    };
+    if (group === "bloom") {
+      while (bloomVoices.length >= 2) stopVoice(bloomVoices.shift());
+      bloomVoices.push(voice);
+    } else if (group) {
+      if (activeGroup[group]) stopVoice(activeGroup[group]);
+      if (group === "stinger" && activeGroup.plant) {
+        stopVoice(activeGroup.plant);
+        activeGroup.plant = null;
+      }
+      activeGroup[group] = voice;
+    }
+    return cleanup;
+  }
+
+  function playFallbackEl(file, vol, rateJitter, group, onPlayed) {
+    try {
+      let el = fallbackEls[file];
+      if (!el) {
+        el = new Audio("assets/audio/" + file);
+        el.preload = "none";
+        fallbackEls[file] = el;
+      }
+      el.pause();
+      el.currentTime = 0;
+      el.volume = vol;
+      if (rateJitter && el.playbackRate != null) {
+        el.playbackRate = 1 + (Math.random() - 0.5) * rateJitter;
+      }
+      const voice = { el: el };
+      const cleanup = registerVoice(voice, group);
+      el.onended = cleanup;
+      el.onerror = cleanup;
+      const p = el.play();
+      if (p && typeof p.then === "function") {
+        p.then(function () { if (onPlayed) onPlayed(); }).catch(cleanup);
+      } else if (onPlayed) {
+        onPlayed();
+      }
+    } catch (_) {}
+  }
+
+  function startBufferNode(ctx, buffer, vol, rateJitter, group, onPlayed) {
+    try {
+      if (ctx.state === "suspended") ctx.resume().catch(function () {});
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      if (rateJitter) src.playbackRate.value = 1 + (Math.random() - 0.5) * rateJitter;
+      const gain = ctx.createGain();
+      gain.gain.value = vol;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      const voice = { src: src };
+      const cleanup = registerVoice(voice, group);
+      src.onended = cleanup;
+      src.start(0);
+      if (onPlayed) onPlayed();
+    } catch (_) {}
   }
 
   function playClip(file, vol, rateJitter, group, onPlayed) {
     const st = getState();
     const clampedVol = safeVol(vol);
     if (!st || !st.audio || st.audio.muted || !isPageVisible() || clampedVol <= 0.005) return false;
-    try {
-      let base = sfxCache[file];
-      if (!base) {
-        base = new Audio("assets/audio/" + file);
-        base.preload = "auto";
-        sfxCache[file] = base;
-      }
-      const cl = base.cloneNode();
-      cl.volume = clampedVol;
-      if (rateJitter && cl.playbackRate != null) {
-        cl.playbackRate = 1 + (Math.random() - 0.5) * rateJitter;
-      }
 
-      const cleanup = function () {
-        if (group === "bloom") {
-          const i = bloomVoices.indexOf(cl);
-          if (i >= 0) bloomVoices.splice(i, 1);
-        } else if (group && activeGroup[group] === cl) {
-          activeGroup[group] = null;
-        }
-      };
-
-      if (group === "bloom") {
-        while (bloomVoices.length >= 2) stopClip(bloomVoices.shift());
-        bloomVoices.push(cl);
-      } else if (group) {
-        if (activeGroup[group]) stopClip(activeGroup[group]);
-        if (group === "stinger" && activeGroup.plant) {
-          stopClip(activeGroup.plant);
-          activeGroup.plant = null;
-        }
-        activeGroup[group] = cl;
-      }
-      cl.onended = cleanup;
-      cl.onerror = cleanup;
-
-      const p = cl.play();
-      if (p && typeof p.then === "function") {
-        p.then(function () {
-          if (onPlayed) onPlayed();
-        }).catch(function () {
-          cleanup();
-        });
-      } else if (onPlayed) {
-        onPlayed();
-      }
+    const ctx = getAudioCtx();
+    if (!ctx || typeof fetch !== "function") {
+      playFallbackEl(file, clampedVol, rateJitter, group, onPlayed);
       return true;
-    } catch (_) {
-      return false;
     }
+    if (sfxBuffers[file]) {
+      startBufferNode(ctx, sfxBuffers[file], clampedVol, rateJitter, group, onPlayed);
+      return true;
+    }
+    if (!sfxPending[file]) {
+      sfxPending[file] = fetch("assets/audio/" + file)
+        .then(function (r) { if (!r.ok) throw new Error("http"); return r.arrayBuffer(); })
+        .then(function (ab) { return ctx.decodeAudioData(ab); })
+        .then(function (buf) {
+          sfxBuffers[file] = buf;
+          delete sfxPending[file];
+          return buf;
+        })
+        .catch(function () {
+          delete sfxPending[file];
+          return null;
+        });
+    }
+    sfxPending[file].then(function (buf) {
+      const curSt = getState();
+      if (!curSt || !curSt.audio || curSt.audio.muted || !isPageVisible()) return;
+      if (buf) startBufferNode(ctx, buf, clampedVol, rateJitter, group, onPlayed);
+      else playFallbackEl(file, clampedVol, rateJitter, group, onPlayed);
+    });
+    return true;
   }
 
   function playSfx(kind) {
@@ -200,7 +289,10 @@ window.createBloomAudio = function createBloomAudio(getState) {
     const a = st.audio;
     const vis = isPageVisible();
 
-    if (a.muted || !vis) stopAllSfx();
+    if (a.muted || !vis) {
+      stopAllSfx();
+      if (audioCtx && audioCtx.state === "running") audioCtx.suspend().catch(function () {});
+    }
 
     if (vis && !a.muted && safeVol(a.music) > 0.005) {
       if (!bgmEl) {
@@ -209,8 +301,9 @@ window.createBloomAudio = function createBloomAudio(getState) {
       }
       applyLoopVolumes();
       if (bgmEl.paused) bgmEl.play().catch(function () {});
-    } else if (bgmEl && !bgmEl.paused) {
-      bgmEl.pause();
+    } else if (bgmEl) {
+      // Unload decoder pipeline completely when muted/zero so WebKit Media process reclaims RAM immediately
+      bgmEl = unloadMediaEl(bgmEl);
     }
 
     if (vis && !a.muted && safeVol(a.ambience) > 0.005) {
@@ -220,14 +313,15 @@ window.createBloomAudio = function createBloomAudio(getState) {
       }
       applyLoopVolumes();
       if (ambEl.paused) ambEl.play().catch(function () {});
-    } else if (ambEl && !ambEl.paused) {
-      ambEl.pause();
+    } else if (ambEl) {
+      ambEl = unloadMediaEl(ambEl);
     }
   }
 
   function unlock() {
     const st = getState();
     if (!st || !st.audio || st.audio.muted || !isPageVisible()) return;
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(function () {});
     const needBgm = safeVol(st.audio.music) > 0.005 && (!bgmEl || bgmEl.paused);
     const needAmb = safeVol(st.audio.ambience) > 0.005 && (!ambEl || ambEl.paused);
     if (needBgm || needAmb) syncLoops();
@@ -252,13 +346,15 @@ window.createBloomAudio = function createBloomAudio(getState) {
       suppressed: debugStats.suppressed,
       duckFactor: duckFactor,
       activeBloomVoices: bloomVoices.length,
+      decodedBuffers: Object.keys(sfxBuffers).length,
+      hasBgmEl: !!bgmEl,
+      hasAmbEl: !!ambEl,
     };
   }
 
   return {
     playSfx: playSfx,
     syncLoops: syncLoops,
-    stopAllSfx: stopAllSfx,
     unlock: unlock,
     setHostVisible: setHostVisible,
     getDebugStats: getDebugStats,

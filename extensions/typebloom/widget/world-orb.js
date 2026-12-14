@@ -183,11 +183,14 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
   const propQuat = new THREE.Quaternion(), propEuler = new THREE.Euler(0, 0, 0, "YXZ");
   const propScaleVec = new THREE.Vector3();
 
-  function isNonZeroMat(a) { return a && a.length >= 16 && (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) > 0.0001; }
+  function isNonZeroMatSlice(buf, off) {
+    if (!buf || off + 16 > buf.length) return false;
+    return (buf[off] * buf[off] + buf[off + 1] * buf[off + 1] + buf[off + 2] * buf[off + 2]) > 0.0001;
+  }
 
   function sampleClipMatrix(animData, clip, nm, timeSec, out) {
+    const rest = animData.rest ? animData.rest[nm] : null;
     if (!clip) {
-      const rest = animData.rest ? animData.rest[nm] : null;
       return rest ? out.fromArray(rest) : out.identity();
     }
     const dur = Math.max(0.1, clip.duration || 1.0);
@@ -196,33 +199,43 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
     const i0 = Math.floor(fPos), frac = fPos - i0;
     let key = nm;
     if (clip.tracks && !clip.tracks[key] && clip.trackAliases && clip.trackAliases[key]) key = clip.trackAliases[key];
-    const frames = clip.tracks ? clip.tracks[key] : null;
-    const rest = animData.rest ? animData.rest[nm] : null;
-    if (!frames || frames.length === 0) return rest ? out.fromArray(rest) : out.identity();
-    if (frames.length === 1) return out.fromArray(frames[0]);
-    const idx0 = Math.max(0, Math.min(frames.length - 1, i0));
-    const idx1 = Math.max(0, Math.min(frames.length - 1, i0 + 1));
-    const f0 = frames[idx0], f1 = frames[idx1];
-    if (idx0 === idx1 || frac < 0.001 || !isNonZeroMat(f0) || !isNonZeroMat(f1)) return out.fromArray(f0);
-    tmpMat.fromArray(f0).decompose(p0, q0, s0);
-    tmpM1.fromArray(f1).decompose(p1, q1, s1);
+    const track = clip.tracks ? clip.tracks[key] : null;
+    if (!track || track.count === 0) return rest ? out.fromArray(rest) : out.identity();
+    const buf = track.data;
+    if (track.count === 1) return out.fromArray(buf, 0);
+    const idx0 = Math.max(0, Math.min(track.count - 1, i0));
+    const idx1 = Math.max(0, Math.min(track.count - 1, i0 + 1));
+    const off0 = idx0 * 16, off1 = idx1 * 16;
+    if (idx0 === idx1 || frac < 0.001 || !isNonZeroMatSlice(buf, off0) || !isNonZeroMatSlice(buf, off1)) {
+      return out.fromArray(buf, off0);
+    }
+    tmpMat.fromArray(buf, off0).decompose(p0, q0, s0);
+    tmpM1.fromArray(buf, off1).decompose(p1, q1, s1);
     p0.lerp(p1, frac); q0.slerp(q1, frac); s0.lerp(s1, frac);
     return out.compose(p0, q0, s0);
   }
 
+  const tmpColorOut = [1, 1, 1];
   function sampleClipColor(clip, nm, timeSec) {
     if (!clip || !clip.colorTracks) return null;
-    const frames = clip.colorTracks[nm];
-    if (!frames || frames.length === 0) return null;
-    if (frames.length === 1) return frames[0];
+    const tr = clip.colorTracks[nm];
+    if (!tr || tr.count === 0) return null;
+    const buf = tr.data;
+    if (tr.count === 1) {
+      tmpColorOut[0] = buf[0]; tmpColorOut[1] = buf[1]; tmpColorOut[2] = buf[2];
+      return tmpColorOut;
+    }
     const dur = Math.max(0.1, clip.duration || 1.0);
     const t = clip.loop ? ((timeSec % dur) + dur) % dur : Math.max(0, Math.min(dur, timeSec));
     const fPos = t * (clip.sampleRate || 15);
-    const i0 = Math.max(0, Math.min(frames.length - 1, Math.floor(fPos)));
-    const i1 = Math.max(0, Math.min(frames.length - 1, i0 + 1));
+    const i0 = Math.max(0, Math.min(tr.count - 1, Math.floor(fPos)));
+    const i1 = Math.max(0, Math.min(tr.count - 1, i0 + 1));
     const f = fPos - i0;
-    const a = frames[i0], b = frames[i1];
-    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+    const o0 = i0 * 3, o1 = i1 * 3;
+    tmpColorOut[0] = buf[o0] + (buf[o1] - buf[o0]) * f;
+    tmpColorOut[1] = buf[o0 + 1] + (buf[o1 + 1] - buf[o0 + 1]) * f;
+    tmpColorOut[2] = buf[o0 + 2] + (buf[o1 + 2] - buf[o0 + 2]) * f;
+    return tmpColorOut;
   }
 
   function sampleBlendedMatrix(animData, prevC, prevT, curC, curT, blendAlpha, nm, out) {

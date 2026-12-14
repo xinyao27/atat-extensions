@@ -161,36 +161,56 @@ window.createBloomHeatmap = function createBloomHeatmap(THREE, DATA, maxAniso) {
     return crystalMatCache[bucket];
   }
 
-  // 1024x408 Sunlit Warm Thermal Mist + Cream-White Topographic Isolines + Grounded Sun Shadows
-  const floorCanvas = document.createElement("canvas");
-  floorCanvas.width = 1024;
-  floorCanvas.height = 408;
-  const floorTex = new THREE.CanvasTexture(floorCanvas);
-  floorTex.colorSpace = THREE.SRGBColorSpace;
-  floorTex.anisotropy = maxAniso;
+  // Lazy-allocated 512x204 Sunlit Warm Thermal Mist + Cream-White Topographic Isolines (0 bytes when Heatmap is closed!)
+  let floorCanvas = null;
+  let floorTex = null;
+  const floorMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.96, depthWrite: false });
   const floorMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(16.6, 6.2).rotateX(-Math.PI * 0.5),
-    new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, opacity: 0.96, depthWrite: false })
+    floorMat
   );
   floorMesh.position.set(0, 0.268, 0);
   floorMesh.renderOrder = 3;
   floorMesh.visible = false;
 
-  function drawRoundedRectPath(ctx, x, y, w, h, r) {
-    const rr = Math.min(r, w * 0.5, h * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(x + rr, y);
-    ctx.arcTo(x + w, y, x + w, y + h, rr);
-    ctx.arcTo(x + w, y + h, x, y + h, rr);
-    ctx.arcTo(x, y + h, x, y, rr);
-    ctx.arcTo(x, y, x + w, y, rr);
-    ctx.closePath();
+  function ensureFloorTex() {
+    if (floorCanvas && floorTex) return;
+    floorCanvas = document.createElement("canvas");
+    floorCanvas.width = 512;
+    floorCanvas.height = 204;
+    floorTex = new THREE.CanvasTexture(floorCanvas);
+    floorTex.colorSpace = THREE.SRGBColorSpace;
+    floorTex.anisotropy = maxAniso;
+    floorMat.map = floorTex;
+    floorMat.needsUpdate = true;
+  }
+
+  function releaseFloor() {
+    if (floorTex) {
+      floorTex.dispose();
+      floorTex = null;
+    }
+    floorMat.map = null;
+    if (floorCanvas) {
+      floorCanvas.width = 1;
+      floorCanvas.height = 1;
+      floorCanvas = null;
+    }
+    Object.keys(crystalMatCache).forEach(function (k) {
+      const m = crystalMatCache[k];
+      if (!m) return;
+      if (m.map) m.map.dispose();
+      if (m.emissiveMap) m.emissiveMap.dispose();
+      m.dispose();
+      delete crystalMatCache[k];
+    });
   }
 
   function updateFloor(keyPresses, maxHeat) {
+    ensureFloorTex();
     const W = floorCanvas.width, H = floorCanvas.height;
     const ctx = floorCanvas.getContext("2d");
-    const FW = 512, FH = 204;
+    const FW = 256, FH = 102;
 
     const emitters = [];
     DATA.KEYBOARD_LAYOUT.forEach(function (k) {
@@ -306,5 +326,6 @@ window.createBloomHeatmap = function createBloomHeatmap(THREE, DATA, maxAniso) {
     computeHeatNorm: computeHeatNorm,
     getCrystalMaterial: getCrystalMaterial,
     updateFloor: updateFloor,
+    releaseFloor: releaseFloor,
   };
 };

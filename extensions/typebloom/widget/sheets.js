@@ -1128,6 +1128,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     leftCol.appendChild(moodRow);
 
     [
+      { name: "动态桌面壁纸", on: !!state.wallpaperMode, toggle: function () { ctx.toggleWallpaperMode(false); } },
       { name: "窗口置顶", on: !!state.alwaysOnTop, toggle: function () { ctx.toggleAlwaysOnTop(true); } },
       { name: "滚轮缩放", on: !!state.wheelZoom, toggle: function () { state.wheelZoom = !state.wheelZoom; } },
       { name: "天空飘云", on: !!state.showClouds, toggle: function () { state.showClouds = !state.showClouds; ctx.world.setCloudsVisible(state.showClouds); } },

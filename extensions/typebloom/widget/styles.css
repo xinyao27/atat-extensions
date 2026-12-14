@@ -187,6 +187,15 @@ html, body {
 .stage.sheet-open #rail-bottom-right,
 .stage.sheet-open #coin-dock { display: none !important; }
 
+/* Optional Full-Screen Desktop Wallpaper Mode (Respects macOS Menu Bar & Dock Safe Areas) */
+.stage.is-wallpaper #rail-top-right { top: 42px; right: 16px; }
+.stage.is-wallpaper #rail-bottom-right { display: none !important; }
+.stage.is-wallpaper #coin-dock { left: 24px; bottom: 82px; cursor: pointer; }
+.stage.is-wallpaper .atat-selection-bar,
+.stage.is-wallpaper .hello-dock,
+.stage.is-wallpaper .onboard-pill { top: 42px; }
+.stage.is-wallpaper #btn-wallpaper-exit[hidden] { display: none !important; }
+
 /* ── Slim Jewel-Like Right-Edge AtAt Controls (Top-Right: Hide/Settings · Bottom-Right: Mini/Pin/Corner-Resize) ── */
 .atat-rail {
   position: absolute; z-index: 20;
@@ -224,6 +233,7 @@ html, body {
 }
 .rail-btn.danger:hover { background: rgb(220 70 70 / .88); box-shadow: none; color: #fff; }
 .rail-btn.resize-btn { cursor: nwse-resize; }
+.rail-btn[hidden] { display: none !important; }
 
 /* Instant Frosted-Glass Side-Rail Tooltips */
 .rail-btn::after {
