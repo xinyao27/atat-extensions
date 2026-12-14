@@ -298,29 +298,6 @@ window.createBloomHeatmap = function createBloomHeatmap(THREE, DATA, maxAniso) {
       }
     }
     ctx.putImageData(img, 0, 0);
-
-    // Directional sun contact shadows beneath every prism
-    ctx.save();
-    ctx.filter = "blur(4px)";
-    DATA.KEYBOARD_LAYOUT.forEach(function (k) {
-      const presses = (keyPresses && keyPresses[k.id]) || 0;
-      const pNorm = computeHeatNorm(presses, maxHeat);
-      const wx = k.cx - 7.5;
-      const wz = k.cy - 2.5;
-      const bw = k.w - 0.16;
-      const bd = 0.82;
-      const shShift = presses > 0 ? (0.075 + Math.pow(pNorm, 1.4) * 0.14) : 0.055;
-      const px = ((wx + shShift - bw * 0.5) / 16.6 + 0.5) * W;
-      const py = ((wz + shShift * 0.92 - bd * 0.5) / 6.2 + 0.5) * H;
-      const pw = (bw / 16.6) * W;
-      const ph = (bd / 6.2) * H;
-      const shAlpha = presses > 0 ? (0.16 + pNorm * 0.22) : 0.12;
-      ctx.fillStyle = "rgba(34, 48, 22, " + shAlpha.toFixed(3) + ")";
-      drawRoundedRectPath(ctx, px, py, pw, ph, Math.min(pw, ph) * 0.18);
-      ctx.fill();
-    });
-    ctx.restore();
-
     floorTex.needsUpdate = true;
   }
 

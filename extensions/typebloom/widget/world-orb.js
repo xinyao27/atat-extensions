@@ -391,7 +391,7 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
       mesh.userData.orbBaseColor = mat.color.clone();
       if (mesh.name === "Body") {
         mesh.layers.enable(1);
-        mesh.castShadow = true;
+        mesh.castShadow = false;
         if (actor.tintHex != null) {
           mat.vertexColors = false;
           mat.color.setHex(actor.tintHex);

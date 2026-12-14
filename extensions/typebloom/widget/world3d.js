@@ -19,8 +19,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = false;
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
 
   const scene = new THREE.Scene();
@@ -41,17 +40,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
 
   const sunLight = new THREE.DirectionalLight(0xfff7e8, 1.92);
   sunLight.position.set(-7.5, 16.5, 8.2);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 38;
-  sunLight.shadow.camera.left = -9.6;
-  sunLight.shadow.camera.right = 9.6;
-  sunLight.shadow.camera.top = 4.8;
-  sunLight.shadow.camera.bottom = -4.8;
-  sunLight.shadow.bias = -0.00045;
-  sunLight.shadow.normalBias = 0.018;
-  sunLight.shadow.radius = 2.6;
+  sunLight.castShadow = false;
   scene.add(sunLight);
 
   const fillLight = new THREE.DirectionalLight(0xc2e2f8, 0.52);
@@ -86,11 +75,11 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     .then(function (d) { animData = d; return d; })
     .catch(function () { return null; });
 
-  function enableShadows(obj, cast, recv) {
+  function enableShadows(obj) {
     obj.traverse(function (o) {
       if (o.isMesh) {
-        o.castShadow = cast !== false;
-        o.receiveShadow = recv !== false;
+        o.castShadow = false;
+        o.receiveShadow = false;
       }
     });
   }
@@ -116,9 +105,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     root.traverse(function (o) {
       if (!o.isMesh) return;
       const mn = (o.material && o.material.name) || o.name || "";
-      o.receiveShadow = true;
-      const isGround = /Oak|Earth|Grass|Inner|Hill|Path/.test(mn);
-      o.castShadow = !isGround;
+      o.receiveShadow = false;
+      o.castShadow = false;
       if (!isMiniBase && /Grass|Hill|Inner/.test(mn)) {
         o.geometry = TEX.assignWorldPlanarUVs(o.geometry, 0, 0, 4.6);
         const m = o.material.clone();
@@ -276,14 +264,14 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const mainMesh = new THREE.Mesh(worldUvGeo, soilLandMats.grass);
       mainMesh.scale.set(1.01, BED_SCALE_Y, 1.01);
       mainMesh.castShadow = false;
-      mainMesh.receiveShadow = true;
+      mainMesh.receiveShadow = false;
       mainMesh.userData.hitKind = "key";
       mainMesh.userData.keyId = k.id;
       pivot.add(mainMesh);
 
       const bedPlate = new THREE.Mesh(new THREE.BoxGeometry(k.w - 0.16, 0.04, 0.82), soilBedMats.pond);
       bedPlate.position.set(0, 0.04, 0);
-      bedPlate.receiveShadow = true;
+      bedPlate.receiveShadow = false;
       bedPlate.visible = false;
       pivot.add(bedPlate);
 
@@ -343,7 +331,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       heatPrismMesh.position.set(0, 0.268 - KEY_PIVOT_Y, 0);
       heatPrismMesh.scale.set(1, 0.08, 1);
       heatPrismMesh.castShadow = false;
-      heatPrismMesh.receiveShadow = true;
+      heatPrismMesh.receiveShadow = false;
       heatPrismMesh.visible = false;
       heatPrismMesh.renderOrder = 10 + k.r * 2;
       heatPrismMesh.userData.hitKind = "key";
