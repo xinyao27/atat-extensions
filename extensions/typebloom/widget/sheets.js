@@ -823,8 +823,14 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     ]);
 
     if (activeSubTab === "tiles") {
-      const grid = document.createElement("div");
-      grid.className = "shop-tile-grid";
+      const wrap = document.createElement("div");
+      wrap.className = "shop-tile-rows";
+      const rowFlowers = document.createElement("div");
+      rowFlowers.className = "shop-tile-row-4";
+      const rowSpecial = document.createElement("div");
+      rowSpecial.className = "shop-tile-row-3";
+      const flowerSoils = ["rose", "honey", "indigo", "ivory"];
+
       DATA.SHOP_SOIL_ORDER.forEach(function (sid) {
         const s = DATA.SOILS[sid];
         if (!s || !s.buyable) return;
@@ -833,6 +839,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         const inv = (state.tileInventory && state.tileInventory[sid]) || 0;
         const price = DATA.getSoilTilePrice(sid, bought);
         const nextPrice = price + (s.priceStep || 10);
+        const canAfford = (state.coins || 0) >= price;
 
         const card = document.createElement("button");
         card.className = "shop-tile-card" + (!prog.unlocked ? " is-locked" : "");
@@ -845,7 +852,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           '<div class="kf-card-name">' + s.shortName + '</div>' +
           '<div class="kf-card-sub">' + (s.shortHint || "") + '</div>' +
           (prog.unlocked
-            ? '<span class="kf-card-price primary">' + price + '金</span>'
+            ? '<span class="kf-card-price' + (canAfford ? ' gold' : '') + '">' + price + '金</span>'
             : '<span class="shop-lock-pill">' + price + '金 · ' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>');
 
         card.onclick = function () {
@@ -868,9 +875,11 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           ctx.showToast("购入 1 块" + s.shortName + "（库存 " + state.tileInventory[sid] + "）");
           render();
         };
-        grid.appendChild(card);
+        (flowerSoils.indexOf(sid) >= 0 ? rowFlowers : rowSpecial).appendChild(card);
       });
-      el.sheetBody.appendChild(grid);
+      wrap.appendChild(rowFlowers);
+      wrap.appendChild(rowSpecial);
+      el.sheetBody.appendChild(wrap);
 
       // Stock summary & 1-click jump into inline Edit Mode!
       const stockItems = [];
@@ -912,7 +921,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       if (!prog.unlocked) pillHtml = '<span class="shop-lock-pill">' + b.price + '金 · ' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>';
       else if (inv > 0) pillHtml = '<span class="kf-card-price primary">摆放 (' + inv + ')</span>';
       else if (maxed) pillHtml = '<span class="kf-card-price">已满</span>';
-      else pillHtml = '<span class="kf-card-price primary">' + b.price + '金</span>';
+      else pillHtml = '<span class="kf-card-price' + ((state.coins || 0) >= b.price ? ' gold' : '') + '">' + b.price + '金</span>';
 
       card.innerHTML =
         '<span class="kf-card-badge">' + ownedTotal + '/' + b.max + '</span>' +
@@ -965,7 +974,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           '<i class="kf-hat-dot" style="background:' + (HAT_SWATCH[h.id] || "#fff") + '"></i>' +
           '<span class="kf-card-name">' + h.name + '</span>' +
         '</div>' +
-        '<span class="kf-card-price' + (eq ? '' : (owned ? '' : ' primary')) + '">' + (eq ? '佩戴中' : (owned ? '佩戴' : (h.price + '金'))) + '</span>';
+        '<span class="kf-card-price' + (eq ? ' primary' : (owned ? '' : ((state.coins || 0) >= h.price ? ' gold' : ''))) + '">' + (eq ? '佩戴中' : (owned ? '佩戴' : (h.price + '金'))) + '</span>';
       card.onclick = function () {
         if (!owned) {
           if (state.coins < h.price) { ctx.showToast("还差 " + (h.price - state.coins) + " 金"); return; }
@@ -1097,6 +1106,8 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     const split = document.createElement("div"); split.className = "settings-split";
     const leftCol = document.createElement("div"); leftCol.className = "settings-col";
     const rightCol = document.createElement("div"); rightCol.className = "settings-col";
+    leftCol.innerHTML = '<div class="settings-sec-lbl">画面与窗口</div>';
+    rightCol.innerHTML = '<div class="settings-sec-lbl">声音与进度</div>';
 
     const moodRow = document.createElement("div");
     moodRow.className = "atat-row";
@@ -1158,12 +1169,13 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       const pct = Math.round((state.audio[ch.key] || 0) * 100);
       row.innerHTML =
         '<span class="audio-lbl">' + ch.label + '</span>' +
-        '<input class="audio-slider" type="range" min="0" max="100" value="' + pct + '" />' +
+        '<input class="audio-slider" type="range" min="0" max="100" value="' + pct + '" style="--pct:' + pct + '%" />' +
         '<span class="audio-pct">' + pct + '%</span>';
       const inp = row.querySelector("input");
       const out = row.querySelector(".audio-pct");
       inp.oninput = function () {
         const v = Number(inp.value) / 100;
+        inp.style.setProperty("--pct", Math.round(v * 100) + "%");
         state.audio[ch.key] = v;
         if (v > 0 && state.audio.muted) {
           state.audio.muted = false;
