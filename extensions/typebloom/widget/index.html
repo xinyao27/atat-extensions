@@ -113,23 +113,28 @@
       <button id="btn-heat-done" class="atat-pill-primary">完成</button>
     </div>
 
-    <!-- Keyboard-Farm Style Cold-Open "hello" Floating Word Dock -->
+    <!-- Keyboard-Farm Style Cold-Open "hello" Unified Top Capsule -->
     <div id="hello-dock" class="hello-dock" hidden>
       <div id="hello-letters" class="hello-letters" aria-label="敲出 hello 开垦花土"></div>
+      <span class="atat-sep" aria-hidden="true"></span>
+      <span id="hello-hint" class="hello-hint">敲 H 键开垦</span>
+      <button id="btn-hello-skip" class="onboard-skip">跳过</button>
     </div>
 
-    <!-- Cold-Open Ready Welcome Card (Appears Right After Typing "hello"!) -->
+    <!-- Non-Blocking Celebration Welcome Card (Appears Right After Typing "hello"!) -->
     <div id="welcome-card" class="welcome-card" hidden>
       <div class="welcome-title">Typebloom</div>
-      <div class="welcome-sub">日常敲字，一格格种满你的桌面花田</div>
+      <div class="welcome-sub">第一片花土已开垦！继续敲字采满 3 枝，去花篮扎第一束花</div>
       <button id="btn-welcome-start" class="atat-pill-primary welcome-start-btn">开始种花</button>
+      <div class="welcome-tip">任意敲键即可继续</div>
     </div>
 
-    <!-- Non-Intrusive Cold-Open & First-Loop Guided Pill -->
+    <!-- Unified Top-Center First-Loop Progression Capsule (Steps 1/4 -> 4/4) -->
     <div id="onboard-pill" class="atat-selection-bar onboard-pill" hidden>
-      <span id="onboard-text" class="onboard-text">敲出「hello」，开垦第一片花土</span>
+      <span id="onboard-step-badge" class="onboard-step-badge">1/4</span>
+      <span id="onboard-text" class="onboard-text">继续敲字采满 3 枝花（0/3）</span>
       <button id="btn-onboard-action" class="atat-pill-primary" hidden>去扎花束</button>
-      <button id="btn-onboard-skip" class="onboard-skip">跳过</button>
+      <button id="btn-onboard-skip" class="onboard-skip" title="隐藏新手引导">✕</button>
     </div>
 
     <!-- Whisper Hover Tooltip -->

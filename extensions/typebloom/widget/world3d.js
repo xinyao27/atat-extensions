@@ -388,6 +388,49 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
 
     mountLandmark("assets/models3d/garden/prop_greenhouse.glb",    "codex",   [-5.48, 0.26, -3.08], 1.28,  0.12, false, [1.45, 1.35, 1.35]);
     mountLandmark("assets/models3d/garden/prop_windmill.glb",      "edit",    [ 1.55, 0.26, -3.10], 1.38, -0.06, true,  [1.40, 1.65, 1.40]);
+
+    // Crisp top-surface 3D Guide Key Beacon (sits ABOVE the grass tile so hello target key is unmissable!)
+    const gCan = document.createElement("canvas");
+    gCan.width = 128; gCan.height = 128;
+    const gCtx = gCan.getContext("2d");
+    gCtx.fillStyle = "rgba(56, 130, 255, 0.24)";
+    gCtx.beginPath(); gCtx.roundRect(10, 10, 108, 108, 22); gCtx.fill();
+    gCtx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+    gCtx.lineWidth = 8;
+    gCtx.beginPath(); gCtx.roundRect(12, 12, 104, 104, 20); gCtx.stroke();
+    gCtx.strokeStyle = "rgba(37, 107, 255, 0.95)";
+    gCtx.lineWidth = 4;
+    gCtx.beginPath(); gCtx.roundRect(7, 7, 114, 114, 24); gCtx.stroke();
+    const guideBeaconTex = new THREE.CanvasTexture(gCan);
+    guideBeaconTex.colorSpace = THREE.SRGBColorSpace;
+    guideBeaconMat = new THREE.MeshBasicMaterial({
+      map: guideBeaconTex, transparent: true, opacity: 0.92, depthWrite: false,
+    });
+    guideBeaconMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0).rotateX(-Math.PI * 0.5), guideBeaconMat);
+    guideBeaconMesh.visible = false;
+    guideBeaconMesh.renderOrder = 8;
+    fullGroup.add(guideBeaconMesh);
+
+    // Warm sunlit golden ring around the currently ready 3D landmark (Basket -> Stall -> Windmill)
+    const lCan = document.createElement("canvas");
+    lCan.width = 128; lCan.height = 128;
+    const lCtx = lCan.getContext("2d");
+    const lGrad = lCtx.createRadialGradient(64, 64, 26, 64, 64, 60);
+    lGrad.addColorStop(0.0, "rgba(255, 226, 118, 0.0)");
+    lGrad.addColorStop(0.62, "rgba(255, 214, 92, 0.52)");
+    lGrad.addColorStop(0.84, "rgba(255, 248, 210, 0.90)");
+    lGrad.addColorStop(1.0, "rgba(255, 214, 92, 0.0)");
+    lCtx.fillStyle = lGrad;
+    lCtx.fillRect(0, 0, 128, 128);
+    const lmBeaconTex = new THREE.CanvasTexture(lCan);
+    lmBeaconTex.colorSpace = THREE.SRGBColorSpace;
+    landmarkBeaconMat = new THREE.MeshBasicMaterial({
+      map: lmBeaconTex, transparent: true, opacity: 0.85, depthWrite: false,
+    });
+    landmarkBeaconMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.65).rotateX(-Math.PI * 0.5), landmarkBeaconMat);
+    landmarkBeaconMesh.visible = false;
+    landmarkBeaconMesh.renderOrder = 7;
+    fullGroup.add(landmarkBeaconMesh);
     mountLandmark("assets/models3d/garden/prop_flower_stall.glb",  "shop",    [ 5.16, 0.26, -3.06], 1.24, -0.10, false, [1.50, 1.45, 1.35]);
     mountLandmark("assets/models3d/garden/prop_flower_basket.glb", "bouquet", [ 1.44, 0.312, 2.04], 1.38,  0.22, false, [1.15, 0.95, 1.15]);
 
@@ -676,6 +719,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   let heatmapMode = false;
   let paintMode = null;
   let guideKeyId = "";
+  let guideBeaconMesh = null, guideBeaconMat = null;
+  let landmarkBeaconMesh = null, landmarkBeaconMat = null;
   let selectedEditKeyId = "";
   let hoveredKeyId = "";
   let hoveredLandmark = "";
@@ -1217,6 +1262,20 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
     });
 
+    if (guideBeaconMesh) {
+      const gkn = (guideKeyId && !heatmapMode && !paintMode) ? keyNodes[guideKeyId] : null;
+      if (gkn) {
+        const pulse = 0.5 + 0.5 * Math.sin(simTime * 5.0);
+        const sc = 0.96 + pulse * 0.09;
+        guideBeaconMesh.visible = true;
+        guideBeaconMesh.position.set(gkn.wx, KEY_PIVOT_Y + BED_TOP_Y + 0.028 + gkn.disp, gkn.wz);
+        guideBeaconMesh.scale.set(gkn.key.w * sc, 1, sc);
+        if (guideBeaconMat) guideBeaconMat.opacity = 0.72 + pulse * 0.26;
+      } else {
+        guideBeaconMesh.visible = false;
+      }
+    }
+
     for (let i = 0; i < sprinklerPivots.length; i++) sprinklerPivots[i].rotation.y += dt * 1.8;
     if (windmillSails) windmillSails.rotation.z -= dt * 0.92;
 
@@ -1225,6 +1284,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       Object.values(stateRef.tileBought || {}).reduce(function (a, b) { return a + (b || 0); }, 0) === 0);
     const editReady = !!(stateRef &&
       Object.values(stateRef.tileInventory || {}).reduce(function (a, b) { return a + (b || 0); }, 0) > 0);
+    let beaconLm = null;
     for (let li = 0; li < landmarkNodes.length; li++) {
       const lm = landmarkNodes[li];
       const isHov = hoveredLandmark === lm.kind && !paintMode && !heatmapMode;
@@ -1233,12 +1293,25 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         (lm.kind === "shop" && shopReady) ||
         (lm.kind === "edit" && editReady)
       );
+      if (shouldPulse && !beaconLm) beaconLm = lm;
       const readyPulse = shouldPulse ? (1 + Math.sin(simTime * 3.0) * 0.036) : 1.0;
       const tgtScale = lm.baseScale * (isHov ? 1.10 : readyPulse);
       lm.curScale += (tgtScale - lm.curScale) * Math.min(1, dt * 12);
       lm.node.scale.setScalar(lm.curScale);
       const bobY = shouldPulse ? Math.max(0, Math.sin(simTime * 3.0)) * 0.028 : 0;
       lm.node.position.y = lm.baseY + (isHov ? 0.035 : bobY);
+    }
+    if (landmarkBeaconMesh) {
+      if (beaconLm && !(stateRef && stateRef.onboardStep === "hello")) {
+        const lp = 0.5 + 0.5 * Math.sin(simTime * 3.6);
+        landmarkBeaconMesh.visible = true;
+        landmarkBeaconMesh.position.set(beaconLm.node.position.x, beaconLm.baseY + 0.04, beaconLm.node.position.z);
+        const lsc = (beaconLm.kind === "bouquet" ? 0.85 : 1.08) * (0.94 + lp * 0.14);
+        landmarkBeaconMesh.scale.set(lsc, 1, lsc);
+        if (landmarkBeaconMat) landmarkBeaconMat.opacity = 0.52 + lp * 0.36;
+      } else {
+        landmarkBeaconMesh.visible = false;
+      }
     }
 
     const spaceDip = keyNodes.SPACE ? Math.max(0, -keyNodes.SPACE.disp) : 0;

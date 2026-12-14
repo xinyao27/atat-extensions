@@ -654,6 +654,11 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       };
 
       liveRefreshWorkbench = refreshWorkbench;
+      // First-bouquet delight: auto-load a curated 3-stem bouquet preview so player immediately sees & sells their 1st bouquet!
+      if ((state.totalBouquets || 0) === 0 && state.basket.length >= 3 && bouquetDraftUids.length === 0) {
+        const firstPick = autoPickBestBouquet();
+        if (firstPick && firstPick.length >= 3) bouquetDraftUids = firstPick;
+      }
       refreshWorkbench();
       return;
     }

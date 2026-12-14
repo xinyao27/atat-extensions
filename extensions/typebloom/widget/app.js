@@ -37,9 +37,12 @@
   const btnHeatDone = $("btn-heat-done");
   const helloDock = $("hello-dock");
   const helloLetters = $("hello-letters");
+  const helloHint = $("hello-hint");
+  const btnHelloSkip = $("btn-hello-skip");
   const welcomeCard = $("welcome-card");
   const btnWelcomeStart = $("btn-welcome-start");
   const onboardPill = $("onboard-pill");
+  const onboardStepBadge = $("onboard-step-badge");
   const onboardText = $("onboard-text");
   const btnOnboardAction = $("btn-onboard-action");
   const btnOnboardSkip = $("btn-onboard-skip");
@@ -284,6 +287,7 @@
   }
 
   function resetGardenFresh() {
+    if (welcomeAutoTimer) { clearTimeout(welcomeAutoTimer); welcomeAutoTimer = null; }
     const keepAudio = Object.assign({}, state.audio);
     const keepPin = !!state.alwaysOnTop;
     const keepZoom = !!state.wheelZoom;
@@ -324,7 +328,11 @@
     toggleHeatmap: toggleHeatmap,
     updateHud: updateHud,
     scheduleSave: scheduleSave,
-    onBeforeOpen: function () { exitPaintMode(); clearHoverTip(); },
+    onBeforeOpen: function () {
+      exitPaintMode(); clearHoverTip();
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      toastEl.hidden = true;
+    },
   });
 
   // ── 3) Core Key-by-Key Tilling, Growth & Harvest Loop ──
@@ -435,8 +443,9 @@
     if (!kid || !DATA.KEY_BY_ID[kid]) return;
     if (!isAi && !isSprinkler) {
       if (state.onboardStep === "ready") {
-        if (kid === "ENTER" || kid === "SPACE") finishWelcomeCard();
-        return;
+        // Never freeze typing on the welcome card: Enter/Space dismisses cleanly, any typing key dismisses AND plants!
+        finishWelcomeCard(true);
+        if (kid === "ENTER" || kid === "SPACE") return;
       }
       if (state.todayDate !== todayKey()) {
         state.todayDate = todayKey();
@@ -479,6 +488,7 @@
 
     if (!isAi && !isSprinkler && state.onboardStep === "hello") {
       advanceHelloOnboarding(kid);
+      if (state.onboardStep === "hello") maybeAutoGraduateHello(false);
     }
 
     if (heatmapOn) world.syncState(state);
@@ -486,13 +496,42 @@
     scheduleSave();
   }
 
-  // ── 4) Keyboard-Farm Cold-Open "hello" Onboarding & First-Loop Guided Pill ──
+  // ── 4) Keyboard-Farm Cold-Open "hello" Onboarding & 4-Step First-Loop Progression ──
   let onboardActionHandler = null;
+  let welcomeAutoTimer = null;
 
   function countMapValues(obj) {
     let sum = 0;
     Object.keys(obj || {}).forEach(function (k) { sum += obj[k] || 0; });
     return sum;
+  }
+
+  function countTilledKeys() {
+    let n = 0;
+    DATA.KEYBOARD_LAYOUT.forEach(function (k) {
+      const s = DATA.SOILS[state.soils[k.id]];
+      if (s && s.plantable && !state.buildings[k.id]) n++;
+    });
+    return n;
+  }
+
+  // Anti-stuck safeguard: if a player types freely & already harvests a flower or tills 5+ keys, never trap them in "hello"!
+  function maybeAutoGraduateHello(silent) {
+    if (state.onboardStep !== "hello") return false;
+    const harvested = (state.totalHarvests || 0) >= 1 || (state.basket && state.basket.length >= 1);
+    const tilledEnough = countTilledKeys() >= 5;
+    if (!harvested && !tilledEnough) return false;
+    state.onboardStep = "done";
+    state.helloIdx = HELLO_SEQ.length;
+    if (!silent) {
+      if (state.basket && state.basket.length >= 3) {
+        showToast("已采满 " + state.basket.length + " 枝花！点上方「去扎花束」或点击花篮");
+      } else {
+        showToast("花田已开垦！继续敲字采满 3 枝花就能扎第一束花");
+      }
+    }
+    scheduleSave();
+    return true;
   }
 
   function syncOnboardingUI() {
@@ -515,7 +554,9 @@
     }
     if (state.onboardStep === "hello") {
       if (welcomeCard) welcomeCard.hidden = true;
-      const idx = Math.max(0, Math.min(HELLO_SEQ.length, state.helloIdx || 0));
+      onboardPill.hidden = true;
+      const idx = Math.max(0, Math.min(HELLO_SEQ.length - 1, state.helloIdx || 0));
+      const curCh = HELLO_SEQ[idx] || "H";
       if (helloDock && helloLetters) {
         helloDock.hidden = false;
         helloLetters.innerHTML = HELLO_SEQ.map(function (ch, i) {
@@ -523,19 +564,18 @@
           return '<span class="' + cls + '">' + ch.toLowerCase() + '</span>';
         }).join("");
       }
-      world.setGuideKey(HELLO_SEQ[idx] || "");
-      onboardPill.hidden = false;
-      onboardText.textContent = idx === 0
-        ? "敲出「hello」，开垦第一片花土"
-        : "敲下的键翻开了花土，继续敲就会开花";
-      if (btnOnboardAction) btnOnboardAction.hidden = true;
-      btnOnboardSkip.textContent = "跳过";
+      if (helloHint) {
+        helloHint.textContent = idx === 0
+          ? "敲 H 键开垦第一格"
+          : ("敲 " + curCh + " 键（" + idx + "/" + HELLO_SEQ.length + "）");
+      }
+      world.setGuideKey(curCh);
       onboardActionHandler = null;
       rootEl.classList.add("has-onboard");
       return;
     }
 
-    // Gentle first-loop milestone nudge after "hello" until 1st bought tile is placed (always dismissible!)
+    // Unified Top-Center 4-Step First-Loop Progression Capsule (always 1-click actionable & dismissible!)
     if (helloDock) helloDock.hidden = true;
     if (welcomeCard) welcomeCard.hidden = true;
     world.setGuideKey("");
@@ -547,33 +587,40 @@
 
     const boughtTiles = countMapValues(state.tileBought);
     const invTiles = countMapValues(state.tileInventory);
+    const setGuide = function (stepLabel, text, ctaLabel, ctaFn) {
+      onboardPill.hidden = false;
+      if (onboardStepBadge) onboardStepBadge.textContent = stepLabel;
+      onboardText.textContent = text;
+      if (btnOnboardAction) {
+        btnOnboardAction.hidden = !ctaLabel;
+        if (ctaLabel) btnOnboardAction.textContent = ctaLabel;
+      }
+      onboardActionHandler = ctaFn || null;
+    };
+
     if ((state.totalBouquets || 0) === 0 && state.basket.length < 3) {
-      onboardPill.hidden = false;
-      onboardText.textContent = "继续敲字种花，采满 3 枝扎第一束花（" + state.basket.length + "/3）";
-      if (btnOnboardAction) btnOnboardAction.hidden = true;
-      btnOnboardSkip.textContent = "知道了";
-      onboardActionHandler = null;
+      setGuide("1/4", "继续敲字采满 3 枝花（" + state.basket.length + "/3）", "", null);
     } else if ((state.totalBouquets || 0) === 0 && state.basket.length >= 3) {
-      onboardPill.hidden = false;
-      onboardText.textContent = "采够 3 枝啦！点空格旁的花篮扎第一束花";
-      if (btnOnboardAction) { btnOnboardAction.hidden = false; btnOnboardAction.textContent = "去扎花束"; }
-      btnOnboardSkip.textContent = "知道了";
-      onboardActionHandler = function () { sheets.open("bouquet", "compose"); };
+      setGuide("2/4", "采够 " + state.basket.length + " 枝啦！去花艺台扎第一束花", "去扎花束", function () {
+        sheets.open("bouquet", "compose");
+      });
     } else if (boughtTiles === 0 && (state.coins || 0) >= 50) {
-      onboardPill.hidden = false;
-      onboardText.textContent = "赚够金币了！点右上角花摊买第一块彩花土";
-      if (btnOnboardAction) { btnOnboardAction.hidden = false; btnOnboardAction.textContent = "逛花摊商店"; }
-      btnOnboardSkip.textContent = "知道了";
-      onboardActionHandler = function () { sheets.open("garden", "tiles"); };
+      setGuide("3/4", "赚够 " + state.coins + " 金！去花摊买第一块彩花土", "逛花摊", function () {
+        sheets.open("garden", "tiles");
+      });
+    } else if (boughtTiles === 0 && (state.coins || 0) < 50) {
+      if (state.basket.length >= 3) {
+        setGuide("3/4", "再售一束花攒够 50 金（当前 " + (state.coins || 0) + " 金）", "去扎花束", function () {
+          sheets.open("bouquet", "compose");
+        });
+      } else {
+        setGuide("3/4", "继续敲字采花售卖，攒够 50 金买彩花土（" + (state.coins || 0) + "/50 金）", "", null);
+      }
     } else if (boughtTiles > 0 && invTiles > 0) {
-      onboardPill.hidden = false;
-      onboardText.textContent = "点上方风车，把刚买的彩花土铺到高频键位";
-      if (btnOnboardAction) { btnOnboardAction.hidden = false; btnOnboardAction.textContent = "去铺花土"; }
-      btnOnboardSkip.textContent = "知道了";
-      onboardActionHandler = function () {
+      setGuide("4/4", "把刚买的彩花土铺到高频键位", "去铺花土", function () {
         const nextTool = pickNextEditTool();
         enterPaintMode(nextTool.kind, nextTool.id);
-      };
+      });
     } else {
       if (boughtTiles > 0 && invTiles === 0) state.guideDismissed = true;
       onboardPill.hidden = true;
@@ -589,15 +636,28 @@
       state.helloIdx = idx + 1;
       if (state.helloIdx >= HELLO_SEQ.length) {
         state.onboardStep = "ready";
+        // Celebratory sprout boost + petals across the 4 tilled H/E/L/O keys so the meadow visibly comes alive!
+        ["H", "E", "L", "O"].forEach(function (hk) {
+          const p = state.plots[hk];
+          if (p && (p.stage || 0) < 2) p.stage = 2;
+          world.celebrateTill(hk, "");
+        });
+        world.syncState(state);
         audio.playSfx("recipe");
+        if (welcomeAutoTimer) clearTimeout(welcomeAutoTimer);
+        welcomeAutoTimer = setTimeout(function () {
+          welcomeAutoTimer = null;
+          if (state.onboardStep === "ready") finishWelcomeCard(true);
+        }, 4500);
       }
       syncOnboardingUI();
     }
   }
 
-  function finishWelcomeCard() {
+  function finishWelcomeCard(silent) {
+    if (welcomeAutoTimer) { clearTimeout(welcomeAutoTimer); welcomeAutoTimer = null; }
     state.onboardStep = "done";
-    audio.playSfx("ui");
+    if (!silent) audio.playSfx("ui");
     syncOnboardingUI();
     updateHud();
     scheduleSave();
@@ -1052,6 +1112,11 @@
         paintMode = pickNextEditTool();
         world.setPaintMode(paintMode);
       }
+      if (!state.guideDismissed && countMapValues(state.tileBought) > 0 && countMapValues(state.tileInventory) === 0) {
+        state.guideDismissed = true;
+        audio.playSfx("recipe");
+        showToast("第一轮花田闭环完成！自由装扮你的桌面花田吧");
+      }
       renderPaintBanner();
       updateHud(); scheduleSave();
       return;
@@ -1304,7 +1369,16 @@
   btnSheetClose.onclick = sheets.close;
   sheetBackdrop.addEventListener("click", function (e) { if (e.target === sheetBackdrop) sheets.close(); });
 
-  if (btnWelcomeStart) btnWelcomeStart.onclick = finishWelcomeCard;
+  if (btnWelcomeStart) btnWelcomeStart.onclick = function () { finishWelcomeCard(false); };
+  if (btnHelloSkip) {
+    btnHelloSkip.onclick = function () {
+      state.onboardStep = "done";
+      state.helloIdx = HELLO_SEQ.length;
+      audio.playSfx("ui");
+      syncOnboardingUI();
+      updateHud(); scheduleSave();
+    };
+  }
   if (btnOnboardAction) {
     btnOnboardAction.onclick = function () {
       audio.playSfx("ui");
@@ -1384,6 +1458,7 @@
 
   // ── 7) Real AtAt Host Bridge (window.atatWidget) & Boot ──
   function applyFullStateToUI(syncHostFrame, skipSave) {
+    maybeAutoGraduateHello(true);
     world.setSunMood(state.sunMood || "morning");
     world.setCloudsVisible(state.showClouds);
     world.setDetailMode(state.detailMode);
