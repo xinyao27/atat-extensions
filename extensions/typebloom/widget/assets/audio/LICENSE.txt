@@ -1,5 +1,11 @@
-Micro-SFX (`sfx_key_*.m4a`, `sfx_bloom_*.m4a`, `sfx_bouquet.m4a`, `sfx_recipe.m4a`, `sfx_plant.m4a`, `sfx_ai_water.m4a`, `sfx_ui.m4a`) are mastered from the uisfx zen pack by Romain Simon:
-https://github.com/romainsimon/uisfx
-Dedicated to the public domain under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+Typebloom Audio Sources & Licensing
+===================================
 
-`bgm_morning.m4a` and `amb_morning.m4a` are original studio audio tracks generated via AtAt (`atat music` / `atat sfx`).
+1. Morning Background Music (`bgm_morning.m4a`)
+   - Original instrumental felt piano & acoustic nylon guitar track composed via AtAt (`atat music`, ElevenLabs Music), mastered into a seamless 116.6s equal-power loop at -21.0 LUFS.
+
+2. Sunlit Courtyard Ambience (`amb_morning.m4a`)
+   - Mastered into a seamless 40.0s equal-power loop (-28.5 LUFS) combining studio commercial-licensed forest leaf breeze (`amb_wind_loop`) and sparse distant morning songbirds (`bird_01`, `bird_02`, `bird_05`).
+
+3. Tactile Organic Botanical SFX (`sfx_key_1..3.m4a`, `sfx_ui.m4a`, `sfx_plant.m4a`, `sfx_bloom_1..3.m4a`, `sfx_bouquet.m4a`, `sfx_recipe.m4a`, `sfx_ai_water.m4a`)
+   - Mastered from studio commercial-licensed organic wooden block, soft-mallet marimba, thick paper fold, and soft grass/soil foley recordings, plus CC0 public-domain water droplet (`plop_01` by Joseph Sardin / BigSoundBank, https://bigsoundbank.com/licenses.html).

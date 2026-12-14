@@ -341,7 +341,7 @@
     state.plots[kid] = { flowerId: fl.id, stage: keepSprout ? 1 : 0, hits: 0, dew: false, salt: prevSalt + 1 };
   }
 
-  function tillGrassKey(kid, instant) {
+  function tillGrassKey(kid, instant, silent) {
     if ((state.soils[kid] || "grass") !== "grass" || state.buildings[kid]) return false;
     if (!state.tillHits) state.tillHits = {};
     const nextHits = instant ? TILL_HITS_REQUIRED : ((state.tillHits[kid] || 0) + 1);
@@ -354,13 +354,13 @@
     delete state.tillHits[kid];
     state.soils[kid] = "loam";
     resetPlotForKey(kid, true);
-    audio.playSfx("plant");
+    if (!silent) audio.playSfx("plant");
     world.celebrateTill(kid, state.onboardStep === "hello" ? "" : "开垦花土");
     world.syncState(state);
     return true;
   }
 
-  function advancePlot(kid, isAi) {
+  function advancePlot(kid, isAi, isSprinkler) {
     if (!state.plots[kid]) resetPlotForKey(kid, false);
     const plot = state.plots[kid];
     if (!plot) return;
@@ -403,7 +403,8 @@
       }
       world.celebrateHarvest(kid, fl, !!plot.dew, lbl);
       showMiniBloom(fl, !!plot.dew, qty);
-      audio.playSfx(isAi ? "ai" : "bloom");
+      // Only human keystrokes ring the warm harvest marimba; background sprinklers stay politely silent
+      if (!isAi && !isSprinkler) audio.playSfx("bloom");
 
       if (state.basket.length === 3 && (state.totalBouquets || 0) === 0 && !state.miniMode) {
         showToast("采够 3 枝花啦！点空格旁的花篮扎第一束花");
@@ -425,7 +426,6 @@
         const baseDew = (state.sunMood === "golden" ? 0.16 : 0.12) + fertDew;
         const ghMult = countNeighborBuilding(kid, "greenhouse") > 0 ? 2.1 : 1.0;
         plot.dew = Math.random() < Math.min(0.55, baseDew * ghMult);
-        audio.playSfx(isAi ? "ai" : "bloom");
       }
       world.syncState(state);
     }
@@ -458,11 +458,13 @@
       // Only human keystrokes till untouched wild grass (AI & sprinklers never auto-till!)
       // During "hello" intro, only the highlighted target letter instant-tills in 1 tap; others use standard 2-tap till.
       if (!isAi && !isSprinkler) {
-        const isHelloTarget = state.onboardStep === "hello" && kid === HELLO_SEQ[state.helloIdx || 0];
-        tillGrassKey(kid, isHelloTarget);
+        const curHelloIdx = state.helloIdx || 0;
+        const isHelloTarget = state.onboardStep === "hello" && kid === HELLO_SEQ[curHelloIdx];
+        const isFinalHelloKey = isHelloTarget && curHelloIdx === HELLO_SEQ.length - 1;
+        tillGrassKey(kid, isHelloTarget, isFinalHelloKey);
       }
     } else if (sdef && sdef.plantable && !state.buildings[kid]) {
-      advancePlot(kid, isAi);
+      advancePlot(kid, isAi, isSprinkler);
     } else if (!isAi && !isSprinkler) {
       const cands = DATA.KEYBOARD_LAYOUT.filter(function (k) {
         const s = DATA.SOILS[state.soils[k.id]];
@@ -471,7 +473,7 @@
       if (cands.length) {
         const pick = cands[Math.floor(Math.random() * cands.length)];
         world.splashWaterToKey(pick.id);
-        advancePlot(pick.id, false);
+        advancePlot(pick.id, false, false);
       }
     }
 
@@ -1357,7 +1359,9 @@
     btnResize.addEventListener("pointercancel", finishResize);
   })();
 
+  let hostKeyActive = false;
   window.addEventListener("keydown", function (e) {
+    if (e.repeat) return;
     audio.unlock();
     if (e.key === "Escape") {
       clearHoverTip();
@@ -1366,10 +1370,13 @@
       else if (heatmapOn) toggleHeatmap(true);
       return;
     }
+    // Once AtAt's native global key bridge is delivering events, skip DOM typing keydown to prevent double-fires
+    if (hostKeyActive) return;
     const k = DATA.KEY_BY_CODE[e.code] || (DATA.EXTRA_CODE_TO_KEY[e.code] ? DATA.KEY_BY_ID[DATA.EXTRA_CODE_TO_KEY[e.code]] : null);
     if (k && !sheets.getActive()) {
       const now = performance.now();
-      if (now - (lastHostKeyAt[k.id] || 0) < 65) return;
+      if (now - (lastHostKeyAt[k.id] || 0) < 180) return;
+      if (now - (lastDomKeyAt[k.id] || 0) < 75) return;
       lastDomKeyAt[k.id] = now;
       handleKeyPulse(k.id, false, false);
     }
@@ -1391,11 +1398,15 @@
   if (host && typeof host.on === "function") {
     host.on("key", function (payload) {
       if (!payload || payload.down === false) return;
+      if (payload.repeat || payload.isRepeat || payload.isARepeat) return;
+      hostKeyActive = true;
+      audio.unlock();
       const vk = payload.vk != null ? payload.vk : payload.keyCode;
       const k = DATA.KEY_BY_VK[vk] || (DATA.EXTRA_VK_TO_KEY[vk] ? DATA.KEY_BY_ID[DATA.EXTRA_VK_TO_KEY[vk]] : null);
       if (!k) return;
       const now = performance.now();
-      if (now - (lastDomKeyAt[k.id] || 0) < 65) return;
+      if (now - (lastDomKeyAt[k.id] || 0) < 180) return;
+      if (now - (lastHostKeyAt[k.id] || 0) < 75) return;
       lastHostKeyAt[k.id] = now;
       handleKeyPulse(k.id, false, false);
     });
@@ -1451,7 +1462,9 @@
   // Compact QA / verification handle
   window.__orbCoveDebug = {
     getState: function () { return state; },
+    getAudioStats: audio.getDebugStats,
     pulseKey: function (kid, isAi) { handleKeyPulse(kid || "H", !!isAi, false); },
+    pulseSprinkler: function (kid) { handleKeyPulse(kid || "H", false, true); },
     setSunMood: function (m) { state.sunMood = m === "golden" ? "golden" : "morning"; world.setSunMood(state.sunMood); updateHud(); },
     setMini: function (m) { applyMiniModeUI(!!m, false); },
     setAi: function (on) { aiSession.active = !!on; world.setAiActive(!!on); updateHud(); },
