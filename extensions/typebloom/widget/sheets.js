@@ -1128,20 +1128,20 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     leftCol.appendChild(moodRow);
 
     [
-      { name: "动态桌面壁纸", on: !!state.wallpaperMode, toggle: function () { ctx.toggleWallpaperMode(false); } },
-      { name: "窗口置顶", on: !!state.alwaysOnTop, toggle: function () { ctx.toggleAlwaysOnTop(true); } },
-      { name: "滚轮缩放", on: !!state.wheelZoom, toggle: function () { state.wheelZoom = !state.wheelZoom; } },
-      { name: "天空飘云", on: !!state.showClouds, toggle: function () { state.showClouds = !state.showClouds; ctx.world.setCloudsVisible(state.showClouds); } },
-      { name: "键位字母", on: !!state.detailMode, toggle: function () { ctx.toggleKeyLetters(true); } },
-      { name: "敲键热力图", on: !!ctx.isHeatmapOn(), toggle: function () { ctx.toggleHeatmap(true); } },
+      { name: "动态桌面壁纸", get: function () { return !!state.wallpaperMode; }, toggle: function () { ctx.toggleWallpaperMode(false); } },
+      { name: "窗口置顶", get: function () { return !!state.alwaysOnTop; }, toggle: function () { ctx.toggleAlwaysOnTop(true); } },
+      { name: "滚轮缩放", get: function () { return !!state.wheelZoom; }, toggle: function () { state.wheelZoom = !state.wheelZoom; } },
+      { name: "天空飘云", get: function () { return !!state.showClouds; }, toggle: function () { state.showClouds = !state.showClouds; ctx.world.setCloudsVisible(state.showClouds); } },
+      { name: "键位字母", get: function () { return !!state.detailMode; }, toggle: function () { ctx.toggleKeyLetters(true); } },
+      { name: "敲键热力图", get: function () { return !!ctx.isHeatmapOn(); }, toggle: function () { ctx.toggleHeatmap(true); } },
     ].forEach(function (sw) {
       const r = document.createElement("div");
       r.className = "atat-row";
-      r.innerHTML = '<span class="atat-row-name">' + sw.name + '</span><button class="atat-switch' + (sw.on ? ' on' : '') + '"></button>';
+      r.innerHTML = '<span class="atat-row-name">' + sw.name + '</span><button class="atat-switch' + (sw.get() ? ' on' : '') + '"></button>';
       const b = r.querySelector("button");
       b.onclick = function () {
         sw.toggle();
-        b.classList.toggle("on");
+        b.classList.toggle("on", sw.get());
         ctx.playSfx("ui");
         ctx.scheduleSave();
       };

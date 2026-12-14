@@ -188,7 +188,8 @@ html, body {
 .stage.sheet-open #coin-dock { display: none !important; }
 
 /* Optional Full-Screen Desktop Wallpaper Mode (Respects macOS Menu Bar & Dock Safe Areas) */
-.stage.is-wallpaper #rail-top-right { top: 42px; right: 16px; }
+.stage.is-wallpaper #rail-top-right { top: 42px; right: 16px; opacity: 0.44; }
+.stage.is-wallpaper #rail-top-right:hover { opacity: 1; }
 .stage.is-wallpaper #rail-bottom-right { display: none !important; }
 .stage.is-wallpaper #coin-dock { left: 24px; bottom: 82px; cursor: pointer; }
 .stage.is-wallpaper .atat-selection-bar,

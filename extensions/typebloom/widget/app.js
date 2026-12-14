@@ -967,16 +967,17 @@
   }
   function toggleWallpaperMode(silent) {
     const next = !state.wallpaperMode;
+    const nativeReady = !!(host && typeof host.setWallpaperMode === "function");
+    if (next && !nativeReady) {
+      if (!silent) showToast("当前版本 AtAt 暂不支持全屏置底壁纸，请用 AtAt Dev 或更新主程序");
+      return false;
+    }
     if (next && sheets.getActive() === "settings") sheets.close(true);
     applyWallpaperModeUI(next, true, false);
     if (!silent) {
-      if (next) {
-        const nativeReady = !!(host && typeof host.setWallpaperMode === "function");
-        showToast(nativeReady ? "已开启平铺动态桌面壁纸" : "已切至平铺牧场视野（更新 AtAt 主程序后可置底为桌面壁纸）");
-      } else {
-        showToast("已退出桌面壁纸模式");
-      }
+      showToast(next ? "已设为全屏动态桌面壁纸" : "已退出桌面壁纸模式");
     }
+    return true;
   }
   function toggleKeyLetters(silent) {
     state.detailMode = !state.detailMode;
@@ -1738,6 +1739,8 @@
     world.setDetailMode(state.detailMode);
     world.setHat(state.equippedHat);
     world.syncState(state);
+    const hostCanWallpaper = !!(host && typeof host.setWallpaperMode === "function");
+    if (state.wallpaperMode && !hostCanWallpaper) state.wallpaperMode = false;
     applyMiniModeUI(!!state.miniMode, !!(syncHostFrame && state.miniMode), !!skipSave);
     applyWallpaperModeUI(!!state.wallpaperMode && !state.miniMode, !!(syncHostFrame && state.wallpaperMode && !state.miniMode), !!skipSave);
     syncOnboardingUI();
