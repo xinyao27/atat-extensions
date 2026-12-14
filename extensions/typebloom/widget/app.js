@@ -1357,8 +1357,11 @@
 
   function formatHoverTipHtml(hit) {
     if (!hit) return "";
-    if (hit.kind === "orb") return 'ORB<span class="tip-sub">互动</span>';
-    if (hit.kind === "ai_orb") return 'AI 搭档<span class="tip-sub">帮浇花并攒灵感花肥</span>';
+    if (hit.kind === "orb") {
+      if (aiSession.active) return 'ORB<span class="tip-sub">正在帮花田浇水攒肥</span>';
+      if ((state.fertBoostUntil || 0) > Date.now()) return 'ORB<span class="tip-sub">正在全场撒肥催花</span>';
+      return 'ORB<span class="tip-sub">互动</span>';
+    }
     if (hit.kind === "landmark") {
       if (hit.landmark === "bouquet") return '花篮 · ' + state.basket.length + ' 枝<span class="tip-sub">点开扎花束</span>';
       if (hit.landmark === "edit") return '风车<span class="tip-sub">编排与换位</span>';
@@ -1431,7 +1434,7 @@
     const tipHtml = formatHoverTipHtml(hit);
     const tKey = hit.kind + ":" + (hit.keyId || hit.landmark || "");
     if (tipHtml) {
-      const immediate = !!(paintMode || heatmapOn || hit.kind === "landmark" || hit.kind === "orb" || hit.kind === "ai_orb");
+      const immediate = !!(paintMode || heatmapOn || hit.kind === "landmark" || hit.kind === "orb");
       if (hoverTargetKey !== tKey) {
         hoverTargetKey = tKey;
         if (hoverDelayTimer) clearTimeout(hoverDelayTimer);
@@ -1502,7 +1505,6 @@
       return;
     }
     if (hit.kind === "orb") { world.pokeOrb(); audio.playSfx("ui"); return; }
-    if (hit.kind === "ai_orb") { if (world.pokeAiOrb) world.pokeAiOrb(); audio.playSfx("ui"); return; }
     if (hit.kind === "landmark") {
       if (hit.landmark === "bouquet") sheets.open("bouquet", "compose");
       else if (hit.landmark === "edit") {
@@ -1832,5 +1834,6 @@
     togglePin: function () { toggleAlwaysOnTop(true); },
     grantFertilizer: function (n) { grantAgentFertilizer(n || 3, ""); },
     useFertilizer: useFertilizer,
+    getHeroPos: function () { return world.getHeroPos ? world.getHeroPos() : null; },
   };
 })();

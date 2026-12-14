@@ -181,16 +181,18 @@ html, body {
 }
 .fert-chip[hidden] { display: none !important; }
 .stage.is-mini #coin-dock,
-.stage.is-mini #rail-right,
+.stage.is-mini #rail-top-right,
+.stage.is-mini #rail-bottom-right,
 .stage.is-mini #heat-banner,
 .stage.is-mini #onboard-pill { display: none !important; }
 .stage.is-heatmap #coin-dock { opacity: 0; pointer-events: none; }
-.stage.sheet-open #rail-right,
+.stage.sheet-open #rail-top-right,
+.stage.sheet-open #rail-bottom-right,
 .stage.sheet-open #coin-dock { display: none !important; }
 
-/* ── Ultra-Minimal Right AtAt Liquid Glass Rail (5 Essential Desktop-Widget Controls Only!) ── */
+/* ── Intuitive Right-Edge AtAt Liquid Glass Controls (Top-Right: Hide/Settings · Bottom-Right: Mini/Pin/Corner-Resize) ── */
 .atat-rail {
-  position: absolute; top: 50%; z-index: 20;
+  position: absolute; z-index: 20;
   padding: 5px; border-radius: 21px;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   background: var(--atat-glass-fill);
@@ -200,7 +202,8 @@ html, body {
   opacity: 0.84; pointer-events: auto;
   transition: opacity 0.16s ease;
 }
-.rail-right { right: 8px; transform: translate(0, -50%); }
+.rail-top-right { top: 10px; right: 8px; }
+.rail-bottom-right { bottom: 10px; right: 8px; }
 
 .atat-rail:hover,
 .stage:hover .atat-rail,
@@ -222,7 +225,7 @@ html, body {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .24), 0 0 10px rgb(37 107 255 / .36);
 }
 .rail-btn.danger:hover { background: rgb(215 68 68 / .86); box-shadow: none; color: #fff; }
-.rail-btn.resize-btn { cursor: nesw-resize; }
+.rail-btn.resize-btn { cursor: nwse-resize; }
 
 /* Instant Frosted-Glass Side-Rail Tooltips */
 .rail-btn::after {

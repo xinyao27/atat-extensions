@@ -85,6 +85,8 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
     propMount: opts.propMount || new THREE.Vector3(0.74, -0.14, 0.50),
     propScale: opts.propScale || 1.0,
     celebrateTimer: 0,
+    walkBlend: 0,
+    walkPhase: 0,
     tintHex: opts.tintHex || null,
     visible: opts.visible !== false,
     ready: false,
@@ -126,6 +128,22 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
       propPivot.add(clone);
       actor.propNode = clone;
     }
+  };
+
+  actor.setClip = function (name) {
+    if (!name || actor.clip === name) return;
+    const animData = getAnimData();
+    if (!animData || !animData.clips || !animData.clips[name]) {
+      actor.clip = name;
+      return;
+    }
+    if (!actor.oneshot) {
+      actor.prevClip = actor.clip;
+      actor.prevTime = actor.clipTime;
+      actor.blendT = 0.0;
+    }
+    actor.clip = name;
+    actor.clipTime = 0;
   };
 
   actor.playOneshot = function (name, queueAfter) {
@@ -247,10 +265,18 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
     bodyPivot.scale.set(invSqrt, actor.squash, invSqrt);
 
     if (leftFoot && rightFoot) {
+      const wb = Math.max(0, Math.min(1, actor.walkBlend || 0));
       if (actor.hopY > 0.02) {
         const kick = Math.sin(tNow * 24) * 0.14;
         leftFoot.position.set(-0.30, -0.92 + Math.max(0, kick) * 0.5, 0.40 + kick);
         rightFoot.position.set(0.30, -0.92 + Math.max(0, -kick) * 0.5, 0.40 - kick);
+      } else if (wb > 0.02) {
+        const s = Math.sin(actor.walkPhase || 0);
+        const strideZ = s * 0.24 * wb;
+        const liftL = Math.max(0, s) * 0.14 * wb;
+        const liftR = Math.max(0, -s) * 0.14 * wb;
+        leftFoot.position.set(-0.30, -0.92 + liftL, 0.40 + strideZ);
+        rightFoot.position.set(0.30, -0.92 + liftR, 0.40 - strideZ);
       } else {
         leftFoot.position.set(-0.30, -0.92, 0.40);
         rightFoot.position.set(0.30, -0.92, 0.40);
@@ -279,9 +305,12 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
       }
     }
 
+    const wbTilt = Math.max(0, Math.min(1, actor.walkBlend || 0));
+    const waddleRoll = Math.sin(actor.walkPhase || 0) * 0.095 * wbTilt;
+    const runLeanPitch = 0.075 * wbTilt;
     const swayRoll = Math.sin(tNow * 1.35) * 0.042 + Math.sin(tNow * 0.62) * 0.020;
     const swayPitch = Math.cos(tNow * 1.05) * 0.025;
-    headPivot.rotation.set(actor.gazePitch + swayPitch + choreoBodyPitch, actor.gazeYaw, actor.gazeRoll + swayRoll);
+    headPivot.rotation.set(actor.gazePitch + swayPitch + choreoBodyPitch + runLeanPitch, actor.gazeYaw, actor.gazeRoll + swayRoll + waddleRoll);
 
     if (actor.blendT < 1.0) actor.blendT = Math.min(1.0, actor.blendT + dt / actor.blendDur);
     const blendSmooth = actor.blendT * actor.blendT * (3 - 2 * actor.blendT);

@@ -497,37 +497,6 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   });
   auraGroup.add(new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55).rotateX(-Math.PI * 0.5), auraMat));
 
-  const aiOrb = makeOrb({
-    parent: fullGroup,
-    hatId: "none",
-    tintHex: 0x2a70ff,
-    withBasket: true,
-    defaultClip: "working",
-    baseYaw: -0.18,
-    basePitch: -0.36,
-    propYaw: 0.0,
-    propPitch: 0.04,
-    propMount: new THREE.Vector3(0.0, -0.52, 0.96),
-    propScale: 2.15,
-    hitKind: "ai_orb",
-    visible: false,
-  });
-  aiOrb.root.scale.setScalar(0.28);
-
-  const aiAuraRing = new THREE.Mesh(
-    ripplePlaneGeo,
-    new THREE.MeshBasicMaterial({
-      map: TEX.featheredRippleTex,
-      color: 0x5696ff,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  aiAuraRing.visible = false;
-  fullGroup.add(aiAuraRing);
-
   const miniOrb = makeOrb({
     parent: miniGroup,
     hatId: "none",
@@ -732,9 +701,18 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   let hoveredKeyId = "";
   let hoveredLandmark = "";
   let stateRef = null;
-  let aiActive = false, aiBlend = 0;
-  let aiPos = { x: 1.85, z: -0.25 }, aiTarget = { x: 1.85, z: -0.25 }, aiPatrolTimer = 3.2;
-  let aiHeading = -0.30;
+  const HERO_HOME = { x: 0.36, z: 2.02 };
+  let aiActive = false;
+  let fertTourTimer = 0;
+  let heroPos = { x: HERO_HOME.x, z: HERO_HOME.z };
+  let heroTarget = { x: HERO_HOME.x, z: HERO_HOME.z };
+  let heroTendFlower = { x: HERO_HOME.x, z: HERO_HOME.z };
+  let heroHeading = 0;
+  let heroPatrolTimer = 0;
+  let heroWaterPause = 0;
+  let heroWalkPhase = 0;
+  let heroWalkBlend = 0;
+  let heroDustCooldown = 0;
   let gazeHoldTimer = 0, idleActTimer = 3.2, idleGazeTimer = 2.4;
   let idleGazeTarget = { yaw: 0.16, pitch: -0.38, roll: 0 };
   let simTime = 0, lastTs = performance.now();
@@ -1104,20 +1082,21 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     auraGroup.visible = !heatmapMode;
     cloudGroup.visible = showClouds && !heatmapMode;
     fxGroup.visible = !heatmapMode;
-    if (heatmapMode) {
-      aiBlend = 0;
-      aiOrb.visible = false;
-      aiAuraRing.visible = false;
-    }
   }
 
-  function pickRandomPlantableKey() {
+  function pickMeadowRoamKey(curX, curZ) {
     const cands = [];
     DATA.KEYBOARD_LAYOUT.forEach(function (k) {
       const s = DATA.SOILS[getKeySoilId(k.id)];
       if (s && s.plantable && !getKeyBuildingId(k.id)) cands.push(k);
     });
-    return cands.length ? cands[Math.floor(Math.random() * cands.length)] : DATA.KEY_BY_ID.H;
+    const fallbackIds = ["E", "R", "T", "Y", "U", "D", "F", "G", "H", "J", "K"];
+    const pool = cands.length ? cands : fallbackIds.map(function (id) { return DATA.KEY_BY_ID[id]; }).filter(Boolean);
+    if (!pool.length) return DATA.KEY_BY_ID.H;
+    // Prefer a key away from ORB's current position so ORB actively trots across the meadow
+    const far = pool.filter(function (k) { return Math.hypot((k.cx - 7.5) - curX, (k.cy - 2.5) - curZ) > 1.2; });
+    const list = far.length ? far : pool;
+    return list[Math.floor(Math.random() * list.length)];
   }
 
   // ── 9) Raycast Hit-Testing ──
@@ -1145,7 +1124,6 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const ud = hits[i].object.userData;
       if (!ud || !ud.hitKind) continue;
       if (ud.hitKind === "orb" && !paintMode && !heatmapMode) return { kind: "orb" };
-      if (ud.hitKind === "ai_orb" && aiOrb.visible && !paintMode && !heatmapMode) return { kind: "ai_orb" };
       if (ud.hitKind === "landmark" && !paintMode && !heatmapMode) return { kind: "landmark", landmark: ud.landmark };
       if (ud.hitKind === "key" && ud.keyId) return { kind: "key", keyId: ud.keyId, buildingId: getKeyBuildingId(ud.keyId) };
       if (ud.hitKind === "rim") return { kind: "rim" };
@@ -1269,8 +1247,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
 
       if (kn.aiPulse > 0.02) {
-        kn.underglowMat.color.setHex(0x4d9eff);
-        kn.underglowMat.opacity = kn.aiPulse * 0.36;
+        kn.underglowMat.color.setHex(0x7ce4a8);
+        kn.underglowMat.opacity = kn.aiPulse * 0.42;
       } else if (selectedEditKeyId && selectedEditKeyId === k.id) {
         kn.underglowMat.color.setHex(0x256bff);
         kn.underglowMat.opacity = 0.62;
@@ -1344,48 +1322,94 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       }
     }
 
-    const spaceDip = keyNodes.SPACE ? Math.max(0, -keyNodes.SPACE.disp) : 0;
-    heroOrb.root.position.set(0.36, 0.648 - spaceDip + heroOrb.hopY, 2.02);
-    heroOrb.step(dt, simTime);
-    auraGroup.position.set(0.36, 0.324 - spaceDip, 2.02);
-    auraGroup.scale.setScalar(0.98 + 0.03 * Math.sin(simTime * 1.6));
+    if (fertTourTimer > 0) fertTourTimer = Math.max(0, fertTourTimer - dt);
+    if (heroWaterPause > 0) heroWaterPause = Math.max(0, heroWaterPause - dt);
+    if (heroDustCooldown > 0) heroDustCooldown = Math.max(0, heroDustCooldown - dt);
 
-    if (heatmapMode) {
-      aiBlend = 0;
-      aiOrb.visible = false;
-      aiAuraRing.visible = false;
+    const isRoaming = !heatmapMode && (aiActive || fertTourTimer > 0);
+    heroOrb.setClip(isRoaming ? "working" : "available");
+
+    if (isRoaming) {
+      heroPatrolTimer -= dt;
+      if (heroPatrolTimer <= 0) {
+        const tgt = pickMeadowRoamKey(heroPos.x, heroPos.z);
+        if (tgt) {
+          const fx = tgt.cx - 7.5, fz = tgt.cy - 2.5;
+          heroTendFlower = { x: fx, z: fz };
+          // Stand cleanly beside/in front of the flower bed so ORB waters over the blooms without clipping through petals!
+          heroTarget = { x: Math.max(-6.8, fx - 0.34), z: Math.min(2.15, fz + 0.46) };
+        }
+        heroPatrolTimer = fertTourTimer > 0 ? (0.85 + Math.random() * 0.35) : (2.1 + Math.random() * 1.4);
+        heroWaterPause = 0;
+      }
     } else {
-      aiBlend += ((aiActive ? 1.0 : 0.0) - aiBlend) * Math.min(1, dt * 3.0);
-      aiOrb.visible = aiBlend > 0.03;
-      aiAuraRing.visible = aiOrb.visible;
+      heroTarget = { x: HERO_HOME.x, z: HERO_HOME.z };
     }
-    if (aiOrb.visible) {
-      aiPatrolTimer -= dt;
-      if (aiPatrolTimer <= 0) {
-        const tgt = pickRandomPlantableKey();
-        if (tgt) aiTarget = { x: tgt.cx - 7.5, z: tgt.cy - 2.5 };
-        aiPatrolTimer = 4.2 + Math.random() * 2.4;
+
+    const hdx = heroTarget.x - heroPos.x;
+    const hdz = heroTarget.z - heroPos.z;
+    const hdist = Math.hypot(hdx, hdz);
+    const runSpeed = fertTourTimer > 0 ? 4.8 : (aiActive ? 2.55 : 2.9);
+
+    if (hdist > 0.06 && !heatmapMode) {
+      const stepMove = Math.min(hdist, dt * runSpeed);
+      heroPos.x += (hdx / hdist) * stepMove;
+      heroPos.z += (hdz / hdist) * stepMove;
+      heroWalkPhase += dt * (fertTourTimer > 0 ? 18.5 : 13.0);
+      heroWalkBlend += (1.0 - heroWalkBlend) * Math.min(1, dt * 10);
+
+      let targetHead = Math.atan2(hdx, hdz);
+      let diff = targetHead - heroHeading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      heroHeading += diff * Math.min(1, dt * 6.5);
+
+      heroOrb.targetYaw = Math.max(-0.48, Math.min(0.48, Math.sin(heroHeading) * 0.42));
+      heroOrb.targetPitch = -0.34;
+      heroOrb.targetRoll = 0;
+
+      if (fertTourTimer > 0 && heroDustCooldown <= 0 && !isMini) {
+        heroDustCooldown = 0.16;
+        spawnMotes3d(heroPos.x, 0.56, heroPos.z, 2, Math.random() < 0.5 ? 0xffe494 : 0x9cf0b8);
       }
-      const dx = aiTarget.x - aiPos.x, dz = aiTarget.z - aiPos.z;
-      const dist = Math.hypot(dx, dz);
-      const stepMove = Math.min(dist, dt * 1.35);
-      if (dist > 0.04) {
-        aiPos.x += (dx / dist) * stepMove;
-        aiPos.z += (dz / dist) * stepMove;
-        let diff = Math.atan2(dx, dz) - aiHeading;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        aiHeading += diff * Math.min(1, dt * 4.2);
+    } else {
+      heroWalkBlend += (0.0 - heroWalkBlend) * Math.min(1, dt * 9);
+      if (isRoaming && heroWaterPause <= 0 && !isMini) {
+        heroWaterPause = 0.72;
+        heroOrb.nudgeProp(1.25);
+        heroOrb.impulseSquash(-1.05);
+        spawnMotes3d(heroTendFlower.x, 0.62, heroTendFlower.z, 4, fertTourTimer > 0 ? 0xffe494 : 0x9cf0b8);
       }
-      aiOrb.root.rotation.y = aiHeading * 0.32;
-      aiOrb.targetYaw = Math.sin(aiHeading) * 0.36;
-      aiOrb.targetPitch = -0.34;
-      aiOrb.root.position.set(aiPos.x, 1.18 + Math.sin(simTime * 3.0) * 0.055, aiPos.z);
-      aiOrb.root.scale.setScalar(0.31 * aiBlend);
-      aiAuraRing.position.set(aiPos.x, KEY_PIVOT_Y + BED_TOP_Y + 0.03, aiPos.z);
-      aiAuraRing.scale.setScalar((0.92 + 0.12 * Math.sin(simTime * 3.0)) * aiBlend);
+      if (isRoaming) {
+        // Gently face toward the flower bed we are watering/fertilizing
+        const fdx = heroTendFlower.x - heroPos.x;
+        heroOrb.targetYaw = Math.max(-0.42, Math.min(0.42, fdx * 0.45 + 0.18));
+        heroOrb.targetPitch = -0.34;
+        let diffF = 0.18 - heroHeading;
+        while (diffF > Math.PI) diffF -= Math.PI * 2;
+        while (diffF < -Math.PI) diffF += Math.PI * 2;
+        heroHeading += diffF * Math.min(1, dt * 5.0);
+      } else {
+        let diff0 = 0 - heroHeading;
+        while (diff0 > Math.PI) diff0 -= Math.PI * 2;
+        while (diff0 < -Math.PI) diff0 += Math.PI * 2;
+        heroHeading += diff0 * Math.min(1, dt * 5.0);
+      }
     }
-    aiOrb.step(dt, simTime);
+
+    const nearHome = Math.hypot(heroPos.x - HERO_HOME.x, heroPos.z - HERO_HOME.z) < 0.45;
+    const spaceDip = (nearHome && keyNodes.SPACE) ? Math.max(0, -keyNodes.SPACE.disp) : 0;
+    const strideBob = Math.abs(Math.sin(heroWalkPhase)) * (fertTourTimer > 0 ? 0.12 : 0.082) * heroWalkBlend;
+
+    heroOrb.walkBlend = heroWalkBlend;
+    heroOrb.walkPhase = heroWalkPhase;
+    heroOrb.root.rotation.y = heroHeading * 0.42;
+    heroOrb.root.position.set(heroPos.x, 0.648 - spaceDip + strideBob + heroOrb.hopY, heroPos.z);
+    heroOrb.step(dt, simTime);
+
+    auraGroup.position.set(heroPos.x, 0.324 - spaceDip, heroPos.z);
+    auraGroup.scale.setScalar((isRoaming ? 1.08 : 0.98) + 0.04 * Math.sin(simTime * (isRoaming ? 3.2 : 1.6)));
+    auraMat.opacity = isRoaming ? 0.44 : 0.34;
 
     if (cloudGroup.visible) {
       for (let i = 0; i < cloudPuffs.length; i++) {
@@ -1500,7 +1524,6 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     setDetailMode: function (on) { detailMode = !!on; },
     setHeatmap: function (on) {
       heatmapMode = !!on;
-      if (heatmapMode) { aiBlend = 0; aiOrb.visible = false; aiAuraRing.visible = false; }
       applyThemeColors(); updateCamera(); syncVisualState();
     },
     setPaintMode: function (pm) { paintMode = pm || null; },
@@ -1508,20 +1531,22 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     setLandmarkBeacon: function (kind) { landmarkBeaconKind = kind || ""; },
     setSelectedEditKey: function (kid) { selectedEditKeyId = kid || ""; },
     setAiActive: function (on) {
+      const wasActive = aiActive;
       aiActive = !!on;
-      if (aiActive && !heatmapMode && aiBlend < 0.2) aiBlend = 1.0;
-      if (!aiActive && heatmapMode) aiBlend = 0;
-      if (aiActive && !heatmapMode) {
-        aiOrb.visible = true;
-        aiAuraRing.visible = true;
-        aiOrb.root.position.set(aiPos.x, 1.18, aiPos.z);
-        aiOrb.root.scale.setScalar(0.31);
-        aiAuraRing.position.set(aiPos.x, KEY_PIVOT_Y + BED_TOP_Y + 0.03, aiPos.z);
-        aiOrb.step(0.016, simTime);
-      } else if (heatmapMode) {
-        aiOrb.visible = false;
-        aiAuraRing.visible = false;
+      if (aiActive && !wasActive && !heatmapMode) {
+        const tgt = pickMeadowRoamKey(heroPos.x, heroPos.z);
+        if (tgt) {
+          const fx = tgt.cx - 7.5, fz = tgt.cy - 2.5;
+          heroTendFlower = { x: fx, z: fz };
+          heroTarget = { x: Math.max(-6.8, fx - 0.34), z: Math.min(2.15, fz + 0.46) };
+        }
+        heroPatrolTimer = 2.4;
+        heroWaterPause = 0;
+        heroOrb.hop(1.35);
+      } else if (!aiActive && fertTourTimer <= 0) {
+        heroTarget = { x: HERO_HOME.x, z: HERO_HOME.z };
       }
+      heroOrb.setClip((aiActive || fertTourTimer > 0) ? "working" : "available");
       renderer.render(scene, camera);
     },
     setHat: function (hatId) { heroOrb.setHat(hatId); miniOrb.setHat(hatId); },
@@ -1550,11 +1575,15 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (isAi) kn.aiPulse = 1.0; else kn.pulse = 1.0;
 
       if (isAi) {
-        aiTarget = { x: kn.wx, z: kn.wz };
-        aiPatrolTimer = 3.2;
-        aiOrb.impulseSquash(-1.4);
+        heroTendFlower = { x: kn.wx, z: kn.wz };
+        heroTarget = { x: Math.max(-6.8, kn.wx - 0.34), z: Math.min(2.15, kn.wz + 0.46) };
+        heroPatrolTimer = 2.4;
+        heroWaterPause = 0;
+        heroOrb.impulseSquash(-1.3);
+        heroOrb.nudgeProp(1.25);
+        miniOrb.nudgeProp(0.95);
       } else {
-        const dx = kn.wx - 0.36, dz = kn.wz - 2.02;
+        const dx = kn.wx - heroPos.x, dz = kn.wz - heroPos.z;
         heroOrb.targetYaw   = Math.max(-0.46, Math.min(0.46, dx * 0.068));
         heroOrb.targetPitch = Math.max(-0.54, Math.min(-0.22, -0.34 + dz * 0.042));
         heroOrb.targetRoll  = Math.max(-0.09, Math.min(0.09, -dx * 0.012));
@@ -1567,7 +1596,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         const sid = getKeySoilId(kid);
         const sdef = DATA.SOILS[sid];
         if (sdef && sdef.water) spawnRipple3d(kn.wx, kn.wz, 0xeef8ff, 1.05, 0.56, 0.24);
-        else spawnMotes3d(kn.wx, 0.50, kn.wz, isAi ? 2 : 1, isAi ? 0x7cb8ff : (sdef ? sdef.budColor : 0xffe4a8));
+        else spawnMotes3d(kn.wx, 0.50, kn.wz, isAi ? 3 : 1, isAi ? 0x9cf0b8 : (sdef ? sdef.budColor : 0xffe4a8));
         const nbrs = DATA.NEIGHBORS[kid] || [];
         for (let ni = 0; ni < nbrs.length; ni++) {
           const nk = keyNodes[nbrs[ni]];
@@ -1593,13 +1622,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       heroOrb.hop(1.45);
       miniOrb.nudgeProp(1.2);
       if (!kn || isMini || heatmapMode) return;
-      const dx = kn.wx - 0.36;
+      const dx = kn.wx - heroPos.x;
       heroOrb.targetYaw = Math.max(-0.52, Math.min(0.52, dx * 0.08));
       heroOrb.targetPitch = -0.34;
       gazeHoldTimer = 1.4;
       kn.plantScaleVel += 3.8;
       kn.pulse = 0.9;
-      spawnHarvestPetals(0.62, 1.88, kn.wx, kn.wz, 0x86d0ff, 6);
+      spawnHarvestPetals(heroPos.x + 0.24, heroPos.z - 0.14, kn.wx, kn.wz, 0x86d0ff, 6);
       spawnRipple3d(kn.wx, kn.wz, 0x8ad4ff, 1.15, 0.64, 0.36);
       spawnMotes3d(kn.wx, 0.56, kn.wz, 4, 0x9ce0ff);
     },
@@ -1611,13 +1640,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (label) popHtmlText(label, new THREE.Vector3(1.44, 1.26, 2.04), "#fff0b0");
     },
     celebrateFertilizerGain: function (label) {
-      aiOrb.impulseSquash(-1.8);
+      heroOrb.impulseSquash(-1.8);
+      heroOrb.hop(1.35);
+      heroOrb.nudgeProp(1.2);
       if (isMini || heatmapMode) return;
-      const fx = aiOrb.visible ? aiPos.x : 0.36;
-      const fz = aiOrb.visible ? aiPos.z : 1.45;
-      spawnMotes3d(fx, 1.02, fz, 6, 0x8ef0b0);
-      spawnRipple3d(fx, fz, 0x7cd8ff, 1.35, 0.72, 0.34);
-      if (label) popHtmlText(label, new THREE.Vector3(fx, 1.38, fz), "#b8f5c8");
+      spawnMotes3d(heroPos.x, 1.02, heroPos.z, 6, 0x8ef0b0);
+      spawnRipple3d(heroPos.x, heroPos.z, 0x9ef2ba, 1.35, 0.72, 0.34);
+      if (label) popHtmlText(label, new THREE.Vector3(heroPos.x, 1.38, heroPos.z), "#b8f5c8");
     },
     celebrateTillStep: function (kid) {
       if (isMini || heatmapMode) return;
@@ -1641,6 +1670,18 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     triggerFertilizerShower: function (label) {
       heroOrb.celebrate(true);
       miniOrb.celebrate(true);
+      fertTourTimer = 7.5;
+      if (!heatmapMode) {
+        const firstTgt = pickMeadowRoamKey(heroPos.x, heroPos.z);
+        if (firstTgt) {
+          const fx = firstTgt.cx - 7.5, fz = firstTgt.cy - 2.5;
+          heroTendFlower = { x: fx, z: fz };
+          heroTarget = { x: Math.max(-6.8, fx - 0.34), z: Math.min(2.15, fz + 0.46) };
+        }
+        heroPatrolTimer = 0.9;
+        heroWaterPause = 0;
+        heroOrb.setClip("working");
+      }
       if (isMini || heatmapMode) return;
       DATA.KEYBOARD_LAYOUT.forEach(function (k, idx) {
         const kn = keyNodes[k.id];
@@ -1648,7 +1689,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         kn.plantScaleVel += 2.8 + (idx % 3) * 0.6;
         spawnMotes3d(kn.wx, 0.65, kn.wz, 2, (idx % 2 === 0) ? 0x9cf0b8 : 0xffe494);
       });
-      spawnRipple3d(0, 0, 0x9ef2ba, 4.6, 0.92, 0.28);
+      spawnRipple3d(heroPos.x, heroPos.z, 0x9ef2ba, 4.6, 0.92, 0.28);
       if (label) popHtmlText(label, new THREE.Vector3(0, 1.42, 0.2), "#ffe69c");
     },
     popCoins: function (kid, label) {
@@ -1666,12 +1707,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         spawnMotes3d(heroOrb.root.position.x, 1.22, heroOrb.root.position.z, 4, 0xffe096);
       }
     },
-    pokeAiOrb: function () {
-      aiOrb.impulseSquash(-3.4);
-      aiOrb.playOneshot("petted");
-      if (!isMini && !heatmapMode && aiOrb.visible) {
-        spawnMotes3d(aiPos.x, 1.24, aiPos.z, 5, 0x7cb8ff);
-      }
+    getHeroPos: function () {
+      return { x: heroPos.x, z: heroPos.z, homeX: HERO_HOME.x, homeZ: HERO_HOME.z, roaming: !heatmapMode && (aiActive || fertTourTimer > 0) };
     },
     getKeyRect: function (kid) {
       const kn = keyNodes[kid];
