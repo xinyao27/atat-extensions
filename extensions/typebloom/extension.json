@@ -18,6 +18,7 @@
   ],
   "desktopWidget": {
     "entry": "widget/index.html",
+    "nativeEntry": "widget/native/scene.js",
     "title": {
       "en": "Typebloom",
       "zh-hans": "Typebloom"

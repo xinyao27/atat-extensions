@@ -90,7 +90,7 @@ try {
       if (!item.isFile() || !item.name.endsWith(".png") || directoryOnlyAssets.has(item.name)) continue;
       await copyFile(join(source, item.name), join(packageDirectory, item.name));
     }
-    if (manifest.desktopWidget && manifest.desktopWidget.entry) {
+    if (manifest.desktopWidget && (manifest.desktopWidget.entry || manifest.desktopWidget.nativeEntry)) {
       async function copyDirRecursive(srcDir, dstDir) {
         await mkdir(dstDir, { recursive: true });
         for (const entry of await readdir(srcDir, { withFileTypes: true })) {
@@ -100,7 +100,8 @@ try {
           else await copyFile(s, d);
         }
       }
-      const widgetRootDir = dirname(manifest.desktopWidget.entry).split("/")[0];
+      const rootEntry = manifest.desktopWidget.entry || manifest.desktopWidget.nativeEntry;
+      const widgetRootDir = dirname(rootEntry).split("/")[0];
       if (widgetRootDir && widgetRootDir !== ".") {
         await copyDirRecursive(join(source, widgetRootDir), join(packageDirectory, widgetRootDir));
       }
