@@ -10,6 +10,8 @@ window.createBloomSheets = function createBloomSheets(ctx) {
   let previewWrapId = "kraft";
   let lastAddedStemUid = "";
   let bqBusy = false;
+  let cinchTimer = null;
+  let looseArmTimer = null;
   let selectedCodexFlowerId = "tulip";
   let liveRefreshWorkbench = null;
 
@@ -17,13 +19,27 @@ window.createBloomSheets = function createBloomSheets(ctx) {
   const FOLIAGE_FERN = "assets/garden_ui/foliage_fern.png";
   const ROLE_RANK = { line: 0, focal: 1, filler: 2 };
 
+  function stemValue(it) {
+    const fl = it && DATA.FLOWER_BY_ID[it.flowerId];
+    return fl ? fl.price * (it.dew ? 2.1 : 1.0) : 0;
+  }
+
+  function calcGalleryPrice(g) {
+    const archMult = 1 + ctx.countTotalBuilding("arch") * 0.15;
+    if (g && Array.isArray(g.stems) && g.stems.length >= 3) {
+      const ev = DATA.evaluateBouquet(g.stems, g.wrapId || "kraft");
+      if (ev && isFinite(ev.price) && ev.price > 0) return Math.round(ev.price * archMult);
+    }
+    return (g && typeof g.price === "number" && isFinite(g.price) && g.price >= 0) ? Math.round(g.price) : 0;
+  }
+
   // Automatic real-floristry layered composition:
   // Sorts stems into tall back silhouette (line) -> lush central heart (focal) -> airy front accents (filler)
   // with golden height/depth stagger, soft contact shadows, and horizontal mirror variety for duplicates.
   function composeFloristLayout(stems, wrapId) {
     const isVase = wrapId === "vase";
     const angleTight = isVase ? 0.72 : 1.0;
-    const items = stems.map(function (st, origIdx) {
+    const items = (stems || []).filter(function (st) { return !!(st && DATA.FLOWER_BY_ID[st.flowerId]); }).map(function (st, origIdx) {
       const fl = DATA.FLOWER_BY_ID[st.flowerId];
       return {
         stem: st,
@@ -31,15 +47,12 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         role: (fl && fl.role) || "focal",
         origIdx: origIdx,
       };
-    }).filter(function (x) { return !!x.fl; });
+    });
 
-    const groups = { line: [], focal: [], filler: [] };
-    items.forEach(function (it) { groups[it.role].push(it); });
-
-    // If user picked only 1 role (e.g. 4 peonies or 3 lavenders), automatically promote outer/back stems
-    // so even monochrome single-species bouquets get real high-low dome hierarchy!
     const ordered = items.slice().sort(function (a, b) {
-      const dr = (ROLE_RANK[a.role] || 1) - (ROLE_RANK[b.role] || 1);
+      const ra = (a.role in ROLE_RANK) ? ROLE_RANK[a.role] : 1;
+      const rb = (b.role in ROLE_RANK) ? ROLE_RANK[b.role] : 1;
+      const dr = ra - rb;
       return dr !== 0 ? dr : (a.origIdx - b.origIdx);
     });
 
@@ -135,8 +148,8 @@ window.createBloomSheets = function createBloomSheets(ctx) {
 
   const BLDG_SHORT_BUFF = {
     lantern: "生长 +30%",
-    sprinkler: "自动浇水",
-    beehive: "多采 1 枝",
+    sprinkler: "冷门催花",
+    beehive: "35% 多采1枝",
     greenhouse: "晨露翻倍",
     arch: "售价 +15%",
   };
@@ -152,11 +165,34 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       if (!byFl[it.flowerId]) byFl[it.flowerId] = [];
       byFl[it.flowerId].push(it);
     });
+    Object.keys(byFl).forEach(function (fid) {
+      byFl[fid].sort(function (a, b) { return stemValue(b) - stemValue(a); });
+    });
     function take(fid) {
       const arr = byFl[fid];
       if (!arr || !arr.length) return null;
-      const idx = arr.findIndex(function (x) { return x.dew; });
-      return arr.splice(idx >= 0 ? idx : 0, 1)[0];
+      return arr.shift();
+    }
+    function bestVal(fid) {
+      const arr = byFl[fid];
+      return (arr && arr.length) ? stemValue(arr[0]) : 0;
+    }
+
+    if (recipe.id === "pure_poem") {
+      const picked = [];
+      const missingLabels = [];
+      const l1 = take("lily");
+      const c1 = take("chamomile");
+      if (l1) picked.push(l1.uid); else missingLabels.push("铃兰");
+      if (c1) picked.push(c1.uid); else missingLabels.push("洋甘菊");
+      const remLily = bestVal("lily");
+      const remCham = bestVal("chamomile");
+      if (remLily > 0 || remCham > 0) {
+        picked.push(take(remLily >= remCham ? "lily" : "chamomile").uid);
+      } else if (missingLabels.length === 0) {
+        missingLabels.push("铃兰或洋甘菊");
+      }
+      return { picked: picked, complete: picked.length >= 3 && missingLabels.length === 0, missingLabels: missingLabels };
     }
 
     if (Array.isArray(recipe.needs) && recipe.needs.length >= 3) {
@@ -185,10 +221,12 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       const missingLabels = [];
       reqColors.forEach(function (rc) {
         let best = null;
+        let bestScore = -1;
         Object.keys(byFl).forEach(function (fid) {
           const fl = DATA.FLOWER_BY_ID[fid];
           if (!fl || fl.colorGroup !== rc.g || !byFl[fid].length) return;
-          if (!best || fl.price > DATA.FLOWER_BY_ID[best].price) best = fid;
+          const sc = bestVal(fid);
+          if (sc > bestScore) { bestScore = sc; best = fid; }
         });
         if (best) picked.push(take(best).uid);
         else missingLabels.push(rc.lbl);
@@ -198,11 +236,11 @@ window.createBloomSheets = function createBloomSheets(ctx) {
 
     if (recipe.id === "full_garden") {
       const fids = Object.keys(byFl).filter(function (fid) { return byFl[fid].length > 0; }).sort(function (a, b) {
-        return (DATA.FLOWER_BY_ID[b] ? DATA.FLOWER_BY_ID[b].price : 0) - (DATA.FLOWER_BY_ID[a] ? DATA.FLOWER_BY_ID[a].price : 0);
+        return bestVal(b) - bestVal(a);
       });
       const picked = fids.slice(0, 5).map(function (fid) { return take(fid).uid; });
       const miss = Math.max(0, 5 - picked.length);
-      return { picked: picked, complete: miss === 0, missingLabels: miss > 0 ? ["还差 " + miss + " 种不同鲜花"] : [] };
+      return { picked: picked, complete: miss === 0, missingLabels: miss > 0 ? [miss + " 种不同鲜花"] : [] };
     }
 
     return { picked: [], complete: false, missingLabels: [] };
@@ -228,6 +266,14 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       const f0 = draftIds[0];
       for (let i = 0; i < NEED_RECIPES.length; i++) {
         const r = NEED_RECIPES[i];
+        if (r.id === "pure_poem") {
+          if (f0 !== "lily" && f0 !== "chamomile") continue;
+          const other = f0 === "lily" ? "chamomile" : "lily";
+          const hasOther = availByFlower[other] && availByFlower[other].length >= 1;
+          const totalPool = ((availByFlower.lily && availByFlower.lily.length) || 0) + ((availByFlower.chamomile && availByFlower.chamomile.length) || 0);
+          if (hasOther && totalPool >= 2) return { recipe: r, needFlowerId: other, twoAway: true };
+          continue;
+        }
         if (r.needs.indexOf(f0) < 0) continue;
         // Require ALL remaining stems in r.needs to be currently available (no broken promises!)
         const remCounts = {};
@@ -253,33 +299,52 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     if (state.basket.length < 3) return null;
     const byUid = {};
     state.basket.forEach(function (it) { byUid[it.uid] = it; });
+    const sortedBasket = state.basket.slice().sort(function (a, b) { return stemValue(b) - stemValue(a); });
+    const wrapId = previewWrapId || state.selectedWrap || "kraft";
+
+    let bestUids = null;
+    let bestScore = -1;
+
+    function scoreCandidate(uids) {
+      const ev = DATA.evaluateBouquet(uids.map(function (u) { return byUid[u]; }), wrapId);
+      if (!ev) return;
+      const bonus = (ev.isRecipe && !(state.codexRecipes && state.codexRecipes[ev.recipeId])) ? 18 : 0;
+      const sc = ev.price + bonus;
+      if (sc > bestScore) { bestScore = sc; bestUids = uids.slice(); }
+    }
 
     for (let i = 0; i < RECIPES_BY_MULT.length; i++) {
       const r = RECIPES_BY_MULT[i];
-      const attempt = pickStemsForRecipe(r, state.basket);
+      const attempt = pickStemsForRecipe(r, sortedBasket);
       if (!attempt.complete) continue;
       const res = attempt.picked.slice();
-      if (res.length < 4) {
-        const baseEval = DATA.evaluateBouquet(res.map(function (u) { return byUid[u]; }), "kraft");
-        const extra = state.basket.find(function (it) {
-          if (res.indexOf(it.uid) >= 0) return false;
-          const testEval = DATA.evaluateBouquet(res.concat([it.uid]).map(function (u) { return byUid[u]; }), "kraft");
-          return testEval && baseEval && testEval.isRecipe && testEval.mult >= baseEval.mult;
-        });
-        if (extra) res.push(extra.uid);
+      const baseEval = DATA.evaluateBouquet(res.map(function (u) { return byUid[u]; }), wrapId);
+      scoreCandidate(res);
+      for (let s = 0; s < sortedBasket.length && res.length < 5; s++) {
+        const it = sortedBasket[s];
+        if (res.indexOf(it.uid) >= 0) continue;
+        const cand = res.concat([it.uid]);
+        const testEval = DATA.evaluateBouquet(cand.map(function (u) { return byUid[u]; }), wrapId);
+        if (testEval && baseEval && testEval.isRecipe && testEval.mult >= baseEval.mult) {
+          res.push(it.uid);
+          scoreCandidate(res);
+        }
       }
-      return res;
     }
 
     const seen = new Set();
-    const picked = [];
-    state.basket.forEach(function (it) {
-      if (picked.length < 5 && !seen.has(it.flowerId)) { seen.add(it.flowerId); picked.push(it.uid); }
+    const variety = [];
+    sortedBasket.forEach(function (it) {
+      if (variety.length < 5 && !seen.has(it.flowerId)) { seen.add(it.flowerId); variety.push(it.uid); }
     });
-    state.basket.forEach(function (it) {
-      if (picked.length < 3 && picked.indexOf(it.uid) < 0) picked.push(it.uid);
+    sortedBasket.forEach(function (it) {
+      if (variety.length < 5 && variety.indexOf(it.uid) < 0) variety.push(it.uid);
     });
-    return picked.length >= 3 ? picked : null;
+    if (variety.length >= 3) scoreCandidate(variety);
+    const pureTop = sortedBasket.slice(0, Math.min(5, sortedBasket.length)).map(function (it) { return it.uid; });
+    if (pureTop.length >= 3) scoreCandidate(pureTop);
+
+    return bestUids;
   }
 
   function renderMiniGalleryBouquetHtml(stems, wrapId) {
@@ -305,6 +370,8 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     }).join("");
     el.sheetTabs.querySelectorAll("button").forEach(function (b) {
       b.onclick = function () {
+        if (bqBusy) return;
+        if (looseArmTimer) { clearTimeout(looseArmTimer); looseArmTimer = null; }
         activeSubTab = b.dataset.tab;
         ctx.playSfx("ui");
         render();
@@ -313,6 +380,8 @@ window.createBloomSheets = function createBloomSheets(ctx) {
   }
 
   function open(which, sub, toggleIfSame) {
+    if (cinchTimer) { clearTimeout(cinchTimer); cinchTimer = null; bqBusy = false; }
+    if (looseArmTimer) { clearTimeout(looseArmTimer); looseArmTimer = null; }
     ctx.onBeforeOpen();
     if (activeSheet === which && (toggleIfSame || !sub || activeSubTab === sub)) { close(); return; }
     activeSheet = which;
@@ -325,11 +394,15 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     ctx.updateHud();
   }
 
-  function close() {
+  function close(silent) {
+    const wasOpen = !!activeSheet;
+    if (cinchTimer) { clearTimeout(cinchTimer); cinchTimer = null; }
+    if (looseArmTimer) { clearTimeout(looseArmTimer); looseArmTimer = null; }
     activeSheet = null;
     bqBusy = false;
     liveRefreshWorkbench = null;
     el.sheetBackdrop.hidden = true;
+    if (wasOpen && !silent) ctx.playSfx("ui");
     ctx.updateHud();
   }
 
@@ -337,10 +410,10 @@ window.createBloomSheets = function createBloomSheets(ctx) {
   function renderBouquetSheet() {
     const state = ctx.getState();
     el.sheetTitle.textContent = "花艺台";
-    el.sheetSub.textContent = state.basket.length + " 枝";
+    el.sheetSub.textContent = state.basket.length >= 36 ? (state.basket.length + "/48 枝") : (state.basket.length + " 枝");
     setTabs([
       { id: "compose", label: "扎花束" },
-      { id: "gallery", label: "展柜 " + state.gallery.length },
+      { id: "gallery", label: "展柜 " + state.gallery.length + (state.gallery.length >= 20 ? "/24" : "") },
     ]);
 
     if (activeSubTab === "compose") {
@@ -361,10 +434,14 @@ window.createBloomSheets = function createBloomSheets(ctx) {
             '<div id="bq-name-wrap" class="bq-name-wrap"></div>' +
             '<button id="btn-bq-recipes" class="atat-btn ghost" style="height:22px;font-size:10.5px">配方 →</button>' +
           '</div>' +
+          '<div id="bq-empty-nudge" class="bq-empty-nudge" hidden>' +
+            '<span id="bq-empty-text"></span>' +
+            '<button id="btn-bq-back-field" class="atat-btn primary" style="height:22px;font-size:10.5px">回花田种花</button>' +
+          '</div>' +
           '<div id="bq-grid" class="flower-grid"></div>' +
           '<div class="bq-footer">' +
             '<div class="bq-footer-left">' +
-              '<button id="btn-bq-auto" class="atat-btn">灵感</button>' +
+              '<button id="btn-bq-auto" class="atat-btn" title="自动从花篮挑出最高售价搭配">一键配束</button>' +
               '<button id="btn-bq-clear" class="atat-btn ghost">清空</button>' +
               '<button id="btn-bq-loose" class="atat-btn ghost">散售</button>' +
             '</div>' +
@@ -383,17 +460,30 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       const dotsEl = wb.querySelector("#bq-dots");
       const wrapsEl = wb.querySelector("#bq-wraps");
       const nameWrapEl = wb.querySelector("#bq-name-wrap");
+      const emptyNudgeEl = wb.querySelector("#bq-empty-nudge");
+      const emptyTextEl = wb.querySelector("#bq-empty-text");
+      const btnBackField = wb.querySelector("#btn-bq-back-field");
       const gridEl = wb.querySelector("#bq-grid");
       const btnSell = wb.querySelector("#btn-bq-sell");
       const btnSave = wb.querySelector("#btn-bq-save");
       const btnAuto = wb.querySelector("#btn-bq-auto");
       const btnClear = wb.querySelector("#btn-bq-clear");
       const btnLoose = wb.querySelector("#btn-bq-loose");
-      wb.querySelector("#btn-bq-recipes").onclick = function () { open("codex", "recipes"); };
+      wb.querySelector("#btn-bq-recipes").onclick = function () { if (!bqBusy) open("codex", "recipes"); };
+      if (btnBackField) btnBackField.onclick = function () { close(); };
 
       function refreshWorkbench() {
         const st = ctx.getState();
-        el.sheetSub.textContent = st.basket.length + " 枝";
+        el.sheetSub.textContent = st.basket.length >= 36 ? (st.basket.length + "/48 枝") : (st.basket.length + " 枝");
+        if (emptyNudgeEl && emptyTextEl) {
+          const needMore = st.basket.length < 3;
+          emptyNudgeEl.hidden = !needMore;
+          if (needMore) {
+            emptyTextEl.textContent = st.basket.length === 0
+              ? "花篮还是空的，敲键盘种花采满 3 枝就能扎束"
+              : ("还差 " + (3 - st.basket.length) + " 枝就能扎束（当前 " + st.basket.length + "/3）");
+          }
+        }
         const byUid = {};
         st.basket.forEach(function (item) { byUid[item.uid] = item; });
         bouquetDraftUids = bouquetDraftUids.filter(function (u) { return !!byUid[u]; });
@@ -425,7 +515,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         stemsEl.innerHTML = renderFoliageHtml(placed.length, wrap.id, false) + placed.map(function (p) {
           const popCls = (p.stem.uid === lastAddedStemUid) ? " just-in" : "";
           const tf = "translate(calc(-50% + " + p.x.toFixed(1) + "px), " + p.y.toFixed(1) + "px) rotate(" + p.deg.toFixed(1) + "deg) scale(" + (p.sc * p.flipX).toFixed(3) + "," + p.sc.toFixed(3) + ")";
-          return '<button class="bq-stem-btn' + popCls + '" data-rm="' + p.stem.uid + '" title="移出 ' + DATA.shortFlowerName(p.fl) + '" style="z-index:' + p.z + ';transform:' + tf + '"><img src="' + p.fl.sprite + '" alt="" style="filter:brightness(' + p.br + ') drop-shadow(0 4px 7px rgba(0,0,0,0.38))" /></button>';
+          return '<button class="bq-stem-btn' + popCls + '" data-rm="' + p.stem.uid + '" data-flower="' + p.fl.id + '" title="移出 ' + DATA.shortFlowerName(p.fl) + '" style="z-index:' + p.z + ';transform:' + tf + '"><img src="' + p.fl.sprite + '" alt="' + DATA.shortFlowerName(p.fl) + '" style="filter:brightness(' + p.br + ') drop-shadow(0 4px 7px rgba(0,0,0,0.38))" /></button>';
         }).join("");
         lastAddedStemUid = "";
 
@@ -488,17 +578,27 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           const list = availByFlower[fl.id] || [];
           const hasDew = list.some(function (x) { return x.dew; });
           const isHinted = !!(hint && hint.needFlowerId === fl.id && list.length > 0 && draftStems.length < 5);
+          const sdef = DATA.SOILS[fl.soil];
           const btn = document.createElement("button");
           btn.className = "fl-tile" + (list.length === 0 ? " empty" : "") + (isHinted ? " hint-glow" : "");
-          btn.disabled = list.length === 0 || draftStems.length >= 5 || bqBusy;
-          btn.title = fl.name + (hasDew ? " · 晨露×2" : "");
+          btn.disabled = bqBusy || (list.length > 0 && draftStems.length >= 5);
+          btn.title = list.length > 0
+            ? (fl.name + (hasDew ? " · 晨露×2" : ""))
+            : (fl.name + " · 种植于" + (sdef ? sdef.shortName : "花土"));
           btn.innerHTML =
             (hasDew ? '<span class="fl-tile-dew">×2</span>' : '') +
             (list.length > 0 ? '<span class="fl-tile-cnt">' + list.length + '</span>' : '') +
             '<img src="' + fl.sprite + '" alt="" />' +
             '<span class="fl-tile-name">' + DATA.shortFlowerName(fl) + '</span>';
           btn.onclick = function () {
-            if (bqBusy || !list.length || bouquetDraftUids.length >= 5) return;
+            if (bqBusy) return;
+            if (!list.length) {
+              ctx.playSfx("ui");
+              const growWhere = (fl.id === "tulip" || fl.id === "chamomile") ? "普通花土或" + (sdef ? sdef.shortName : "彩土") : (sdef ? sdef.shortName : "彩花土");
+              ctx.showToast("花篮暂无" + DATA.shortFlowerName(fl) + "，在" + growWhere + "上敲字即可采到");
+              return;
+            }
+            if (bouquetDraftUids.length >= 5) return;
             const pick = list.find(function (x) { return x.dew; }) || list[0];
             bouquetDraftUids.push(pick.uid);
             lastAddedStemUid = pick.uid;
@@ -515,7 +615,11 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         }, 0);
         btnLoose.disabled = st.basket.length === 0 || bqBusy;
         btnLoose.title = st.basket.length ? ("散售全部 " + st.basket.length + " 枝花（+" + looseSum + "金，低于扎花束倍率）") : "花篮为空";
-        if (!looseArmed) {
+        if (looseArmed && st.basket.length > 0) {
+          btnLoose.classList.add("armed-danger");
+          btnLoose.textContent = "确认全部 +" + looseSum + "金";
+        } else {
+          looseArmed = false;
           btnLoose.classList.remove("armed-danger");
           btnLoose.textContent = "散售";
         }
@@ -534,7 +638,6 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       }
 
       let looseArmed = false;
-      let looseArmTimer = null;
       function disarmLoose() {
         looseArmed = false;
         if (looseArmTimer) { clearTimeout(looseArmTimer); looseArmTimer = null; }
@@ -543,7 +646,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       }
 
       function runCinchAndConsume(mode) {
-        if (bqBusy) return;
+        if (bqBusy || cinchTimer) return;
         const st = ctx.getState();
         const wrap = DATA.WRAP_BY_ID[previewWrapId] || DATA.WRAPS[0];
         if (!st.unlockedWraps[wrap.id]) {
@@ -561,6 +664,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         const draftStems = bouquetDraftUids.map(function (u) { return byUid[u]; }).filter(Boolean);
         const evalRes = DATA.evaluateBouquet(draftStems, wrap.id);
         if (!evalRes) return;
+        const consumedUids = new Set(draftStems.map(function (s) { return s.uid; }));
         const finalPrice = Math.round(evalRes.price * (1 + ctx.countTotalBuilding("arch") * 0.15));
 
         bqBusy = true;
@@ -570,9 +674,19 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         const isNewRecipe = evalRes.isRecipe && !st.codexRecipes[evalRes.recipeId];
         ctx.playSfx(isNewRecipe ? "recipe" : "bouquet");
 
-        setTimeout(function () {
-          const usedSet = new Set(bouquetDraftUids);
-          st.basket = st.basket.filter(function (x) { return !usedSet.has(x.uid); });
+        cinchTimer = setTimeout(function () {
+          cinchTimer = null;
+          const liveIds = new Set(st.basket.map(function (x) { return x.uid; }));
+          let allPresent = true;
+          consumedUids.forEach(function (u) { if (!liveIds.has(u)) allPresent = false; });
+          if (!allPresent) {
+            bqBusy = false;
+            visEl.classList.remove("cinch");
+            if (activeSheet === "bouquet" && activeSubTab === "compose") refreshWorkbench();
+            return;
+          }
+
+          st.basket = st.basket.filter(function (x) { return !consumedUids.has(x.uid); });
           st.totalBouquets = (st.totalBouquets || 0) + 1;
           if (evalRes.isRecipe) st.codexRecipes[evalRes.recipeId] = (st.codexRecipes[evalRes.recipeId] || 0) + 1;
           if (mode === "sell") {
@@ -581,22 +695,23 @@ window.createBloomSheets = function createBloomSheets(ctx) {
             ctx.world.celebrateBouquet(evalRes.name + " +" + finalPrice + "金");
             ctx.showToast((isNewRecipe ? "新配方 · " : "") + evalRes.name + " +" + finalPrice + "金");
           } else {
+            const overflowed = st.gallery.length >= 24;
             st.gallery.unshift({
-              id: "g" + Date.now().toString(36),
+              id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
               name: evalRes.name,
               isRecipe: evalRes.isRecipe,
               wrapId: wrap.id,
-              price: finalPrice,
+              price: evalRes.price,
               stems: draftStems.map(function (s) { return { flowerId: s.flowerId, dew: s.dew }; }),
               date: ctx.todayKey(),
             });
             if (st.gallery.length > 24) st.gallery.pop();
             ctx.world.celebrateBouquet("收藏 · " + evalRes.name);
-            ctx.showToast("已收藏「" + evalRes.name + "」");
+            ctx.showToast(overflowed ? ("已收藏「" + evalRes.name + "」（展柜满 24 束已替换最早一束）") : ("已收藏「" + evalRes.name + "」"));
             if (activeSheet === "bouquet") {
               setTabs([
                 { id: "compose", label: "扎花束" },
-                { id: "gallery", label: "展柜 " + st.gallery.length },
+                { id: "gallery", label: "展柜 " + st.gallery.length + (st.gallery.length >= 20 ? "/24" : "") },
               ]);
             }
           }
@@ -604,7 +719,10 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           bqBusy = false;
           visEl.classList.remove("cinch");
           ctx.updateHud(); ctx.scheduleSave();
-          if (activeSheet === "bouquet" && activeSubTab === "compose") refreshWorkbench();
+          if (activeSheet === "bouquet") {
+            if (activeSubTab === "compose") refreshWorkbench();
+            else render();
+          }
         }, 420);
       }
 
@@ -637,7 +755,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         if (!looseArmed) {
           looseArmed = true;
           btnLoose.classList.add("armed-danger");
-          btnLoose.textContent = "确认散售 +" + sum + "金";
+          btnLoose.textContent = "确认全部 +" + sum + "金";
           ctx.playSfx("ui");
           if (looseArmTimer) clearTimeout(looseArmTimer);
           looseArmTimer = setTimeout(disarmLoose, 3200);
@@ -670,21 +788,23 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     const gal = document.createElement("div");
     gal.className = "gallery-grid";
     state.gallery.forEach(function (g) {
+      const livePrice = calcGalleryPrice(g);
       const card = document.createElement("div");
       card.className = "gal-card";
       card.innerHTML =
         '<div class="gal-mini-vis">' + renderMiniGalleryBouquetHtml(g.stems, g.wrapId) + '</div>' +
         '<div class="gal-meta">' +
           '<div class="gal-name">' + g.name + '</div>' +
-          '<div class="gal-sub">' + g.stems.length + ' 枝 · ' + g.price + '金</div>' +
+          '<div class="gal-sub">' + g.stems.length + ' 枝 · ' + livePrice + '金</div>' +
           '<button class="atat-btn" style="height:22px;font-size:10.5px;margin-top:5px">售出</button>' +
         '</div>';
       card.querySelector("button").onclick = function () {
-        state.coins += g.price;
+        const pay = calcGalleryPrice(g);
+        state.coins += pay;
         state.gallery = state.gallery.filter(function (x) { return x.id !== g.id; });
         ctx.flyCoinsToHud(5);
         ctx.playSfx("bouquet");
-        ctx.showToast(g.name + " +" + g.price + "金");
+        ctx.showToast(g.name + " +" + pay + "金");
         ctx.updateHud(); ctx.scheduleSave(); render();
       };
       gal.appendChild(card);
@@ -715,8 +835,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         const nextPrice = price + (s.priceStep || 10);
 
         const card = document.createElement("button");
-        card.className = "shop-tile-card";
-        card.disabled = !prog.unlocked;
+        card.className = "shop-tile-card" + (!prog.unlocked ? " is-locked" : "");
         card.title = prog.unlocked
           ? (s.name + "：" + s.desc + " · 当前 " + price + " 金，下一块 " + nextPrice + " 金")
           : (s.name + "：需累计" + prog.label + " " + prog.target + "（当前 " + prog.cur + "/" + prog.target + "）");
@@ -730,7 +849,11 @@ window.createBloomSheets = function createBloomSheets(ctx) {
             : '<span class="shop-lock-pill">' + price + '金 · ' + prog.label + ' ' + prog.cur + '/' + prog.target + '</span>');
 
         card.onclick = function () {
-          if (!prog.unlocked) return;
+          if (!prog.unlocked) {
+            ctx.playSfx("ui");
+            ctx.showToast("还差 " + Math.max(1, prog.target - prog.cur) + " " + (prog.label === "花束" ? "束花" : "枝花") + "解锁「" + s.shortName + "」");
+            return;
+          }
           if ((state.coins || 0) < price) {
             ctx.showToast("还差 " + (price - (state.coins || 0)) + " 金");
             return;
@@ -766,8 +889,8 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         '<div class="shop-stock-list">' + listHtml + '</div>' +
         '<button id="btn-go-edit" class="atat-btn' + (stockItems.length ? ' primary' : '') + '">' + (stockItems.length ? '铺到花田 →' : '编排换位 →') + '</button>';
       bar.querySelector("#btn-go-edit").onclick = function () {
-        if (stockItems.length) ctx.enterPaintMode("soil", stockItems[0].sid);
-        else ctx.enterPaintMode("swap", "");
+        const next = ctx.pickNextEditTool ? ctx.pickNextEditTool() : (stockItems.length ? { kind: "soil", id: stockItems[0].sid } : { kind: "swap", id: "" });
+        ctx.enterPaintMode(next.kind, next.id);
       };
       el.sheetBody.appendChild(bar);
       return;
@@ -781,8 +904,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       const ownedTotal = placed + inv;
       const maxed = ownedTotal >= b.max;
       const card = document.createElement("button");
-      card.className = "kf-card";
-      card.disabled = !prog.unlocked || (maxed && inv === 0);
+      card.className = "kf-card" + (!prog.unlocked ? " is-locked" : ((maxed && inv === 0) ? " is-maxed" : ""));
       card.title = prog.unlocked
         ? (b.name + "：" + b.desc)
         : (b.name + "：需累计" + prog.label + " " + prog.target + "（当前 " + prog.cur + "/" + prog.target + "）");
@@ -800,12 +922,20 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         pillHtml;
 
       card.onclick = function () {
-        if (!prog.unlocked) return;
+        if (!prog.unlocked) {
+          ctx.playSfx("ui");
+          ctx.showToast("还差 " + Math.max(1, prog.target - prog.cur) + " " + (prog.label === "花束" ? "束花" : "枝花") + "解锁「" + b.name + "」");
+          return;
+        }
         if (inv > 0) {
           ctx.enterPaintMode("building", b.id);
           return;
         }
-        if (maxed) return;
+        if (maxed) {
+          ctx.playSfx("ui");
+          ctx.showToast(b.name + "已达上限（" + b.max + "/" + b.max + "），可在风车编排中换位或收回");
+          return;
+        }
         if ((state.coins || 0) < b.price) { ctx.showToast("还差 " + (b.price - (state.coins || 0)) + " 金"); return; }
         state.coins -= b.price;
         if (!state.bldgInventory) state.bldgInventory = {};
@@ -925,6 +1055,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
             return;
           }
           if (attempt.missingLabels.length > 0) {
+            ctx.playSfx("ui");
             ctx.showToast("花篮还缺 " + attempt.missingLabels.join("、"));
             return;
           }
@@ -945,7 +1076,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     }).length;
     row.innerHTML =
       '<div class="atat-row-left"><div class="atat-row-text"><div class="atat-row-name">键盘敲击热力图</div>' +
-      '<div class="atat-row-desc">已开垦 ' + tilledCnt + '/59 格 · 今日 ' + state.dailyKeyPresses + ' 键 · 采花 ' + state.totalHarvests + ' 枝' + (agCnt > 0 ? (' · Agent 肥力 +' + agBonusPct + '%') : '') + '</div></div></div>' +
+      '<div class="atat-row-desc">已开垦 ' + tilledCnt + '/59 格 · 今日 ' + state.dailyKeyPresses + ' 键 · 采花 ' + state.totalHarvests + ' 枝' + (agCnt > 0 ? (' · Agent 肥力 +' + agBonusPct + '%') : ' · Agent 协作自动攒花肥') + '</div></div></div>' +
       '<button class="atat-switch' + (ctx.isHeatmapOn() ? ' on' : '') + '" aria-label="热力图开关"></button>';
     row.querySelector("button").onclick = function () {
       ctx.playSfx("ui");
@@ -1067,7 +1198,7 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       }
       if (resetArmTimer) clearTimeout(resetArmTimer);
       ctx.playSfx("ui");
-      close();
+      close(true);
       ctx.resetGardenFresh();
     };
     rightCol.appendChild(resetRow);
@@ -1092,9 +1223,14 @@ window.createBloomSheets = function createBloomSheets(ctx) {
     close: close,
     getActive: function () { return activeSheet; },
     refreshAfterHarvest: function () {
-      if (activeSheet !== "bouquet") return;
-      if (activeSubTab === "compose" && liveRefreshWorkbench) liveRefreshWorkbench();
-      else render();
+      if (!activeSheet) return;
+      if (activeSheet === "bouquet") {
+        if (bqBusy) return;
+        if (activeSubTab === "compose" && liveRefreshWorkbench) liveRefreshWorkbench();
+        else render();
+      } else if (activeSheet === "garden" || activeSheet === "codex") {
+        render();
+      }
     },
     setDraftForDebug: function (flowerIds, wrapId) {
       const pool = ctx.getState().basket.slice();

@@ -20,7 +20,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   renderer.toneMappingExposure = 1.06;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
 
   const scene = new THREE.Scene();
@@ -247,6 +247,8 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     "prop_meadow_tuft.glb",
   ].forEach(function (file) { loadGlb("assets/models3d/garden/" + file); });
   loadGlb("assets/models3d/prop_lotus.glb");
+  loadGlb("assets/orb/hat_fisher.glb");
+  loadGlb("assets/orb/hat_crown.glb");
 
   const ripplePlaneGeo = new THREE.PlaneGeometry(1.0, 1.0).rotateX(-Math.PI * 0.5);
   const underglowGeoCache = {};
@@ -353,7 +355,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         underglowMat: underglowMat, decorMount: decorMount, plantMount: plantMount,
         bldgMount: bldgMount, dewHalo: dewHalo, legPlane: legPlane, legMat: legMat,
         heatPrismMesh: heatPrismMesh,
-        curSoil: "", curBuilding: "", curPlantKey: "", curLegendKey: "",
+        curSoil: "", curMatKey: "", curBuilding: "", curPlantKey: "", curLegendKey: "",
         heatTargetLift: 0.075, curHeatLift: 0.075,
         disp: 0, vel: 0, tilt: 0, tiltVel: 0,
         plantScale: 1.0, plantScaleVel: 0,
@@ -507,6 +509,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     propPitch: 0.04,
     propMount: new THREE.Vector3(0.0, -0.52, 0.96),
     propScale: 2.15,
+    hitKind: "ai_orb",
     visible: false,
   });
   aiOrb.root.scale.setScalar(0.28);
@@ -719,8 +722,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
   let heatmapMode = false;
   let paintMode = null;
   let guideKeyId = "";
+  let landmarkBeaconKind = "";
   let guideBeaconMesh = null, guideBeaconMat = null;
   let landmarkBeaconMesh = null, landmarkBeaconMat = null;
+  const budMatCache = {};
+  const ghMatCache = {};
+  let sharedFlagStoneMat = null;
   let selectedEditKeyId = "";
   let hoveredKeyId = "";
   let hoveredLandmark = "";
@@ -739,10 +746,10 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     const tanH = tanV * camera.aspect;
 
     if (isMini) {
-      const dist = Math.max((6.24 * 0.5) / tanH, (2.30 * 0.5) / tanV) * 1.03;
+      const dist = Math.max((6.24 * 0.5) / tanH, (2.68 * 0.5) / tanV) * 1.03;
       const dir = new THREE.Vector3(0, 0.92, 1.82).normalize();
-      camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 0.36, 0.04));
-      camera.lookAt(0, 0.36, 0.04);
+      camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 0.42, 0.04));
+      camera.lookAt(0, 0.42, 0.04);
       return;
     }
 
@@ -837,8 +844,9 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const st = SOIL_STYLE[matKey] || SOIL_STYLE.grass;
 
       // 1) Soil bed + stepping stones / lotus / wild meadow tuft decor
-      if (kn.curSoil !== sid) {
-        kn.curSoil = sid;
+      // 1) Soil bed material (track matKey so half-tilled grassT refreshes immediately!) & ground decor
+      if (kn.curMatKey !== matKey) {
+        kn.curMatKey = matKey;
         kn.bedPlate.visible = !!st.water;
         if (st.water) {
           kn.mainMesh.material = soilWaterMats[matKey];
@@ -846,6 +854,9 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         } else {
           kn.mainMesh.material = soilLandMats[matKey];
         }
+      }
+      if (kn.curSoil !== sid) {
+        kn.curSoil = sid;
         while (kn.decorMount.children.length) kn.decorMount.remove(kn.decorMount.children[0]);
         if (sid === "grass") {
           // Subtle scattered wild meadow clover tufts on ~20% of untouched grass keys
@@ -890,10 +901,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
               c.rotation.y = sp[4];
               c.traverse(function (o) {
                 if (o.isMesh && o.material && o.material.name && o.material.name.indexOf("FlagStone") >= 0) {
-                  const nm = o.material.clone();
-                  nm.color.setHex(sunMood === "golden" ? 0xede0c8 : 0xeae4d6);
-                  o.material = nm;
-                  steppingStoneMats.push(nm);
+                  if (!sharedFlagStoneMat) {
+                    sharedFlagStoneMat = o.material.clone();
+                    sharedFlagStoneMat.color.setHex(sunMood === "golden" ? 0xede0c8 : 0xeae4d6);
+                    steppingStoneMats.push(sharedFlagStoneMat);
+                  }
+                  o.material = sharedFlagStoneMat;
                 }
               });
               enableShadows(c, false, true);
@@ -932,7 +945,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       // 3) Functional garden building
       if (kn.curBuilding !== bldgId) {
         kn.curBuilding = bldgId;
-        while (kn.bldgMount.children.length) kn.bldgMount.remove(kn.bldgMount.children[0]);
+        while (kn.bldgMount.children.length) {
+          const oldCh = kn.bldgMount.children[0];
+          const spIdx = sprinklerPivots.indexOf(oldCh);
+          if (spIdx >= 0) sprinklerPivots.splice(spIdx, 1);
+          kn.bldgMount.remove(oldCh);
+        }
         const bdef = bldgId ? DATA.BLDG_BY_ID[bldgId] : null;
         if (bdef && bdef.model) {
           loadGlb("assets/models3d/garden/" + bdef.model).then(function (bg) {
@@ -946,14 +964,15 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
               if (o.isMesh) {
                 o.userData.hitKind = "key"; o.userData.keyId = k.id;
                 if (bldgId === "greenhouse" && o.material) {
-                  const nm = o.material.clone();
-                  const mn = (nm.name || o.name || "").toLowerCase();
-                  if (mn.indexOf("glass") >= 0 || nm.transparent || nm.opacity < 0.95) {
-                    nm.color.setHex(0xfff1c8);
-                  } else {
-                    nm.color.setHex(0xcf9b6c);
+                  const mn = (o.material.name || o.name || "").toLowerCase();
+                  const isGlass = mn.indexOf("glass") >= 0 || o.material.transparent || o.material.opacity < 0.95;
+                  const gKey = isGlass ? "glass" : "wood";
+                  if (!ghMatCache[gKey]) {
+                    const nm = o.material.clone();
+                    nm.color.setHex(isGlass ? 0xfff1c8 : 0xcf9b6c);
+                    ghMatCache[gKey] = nm;
                   }
-                  o.material = nm;
+                  o.material = ghMatCache[gKey];
                 }
               }
             });
@@ -996,9 +1015,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
               if (o.isMesh) {
                 o.userData.hitKind = "key"; o.userData.keyId = k.id;
                 if (o.material && o.material.name && o.material.name.indexOf("BudPetal") >= 0) {
-                  const nm = o.material.clone();
-                  nm.color.setHex(budTint);
-                  o.material = nm;
+                  if (!budMatCache[budTint]) {
+                    const nm = o.material.clone();
+                    nm.color.setHex(budTint);
+                    budMatCache[budTint] = nm;
+                  }
+                  o.material = budMatCache[budTint];
                 }
               }
             });
@@ -1081,6 +1103,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     heroOrb.visible = !heatmapMode;
     auraGroup.visible = !heatmapMode;
     cloudGroup.visible = showClouds && !heatmapMode;
+    fxGroup.visible = !heatmapMode;
+    if (heatmapMode) {
+      aiBlend = 0;
+      aiOrb.visible = false;
+      aiAuraRing.visible = false;
+    }
   }
 
   function pickRandomPlantableKey() {
@@ -1117,6 +1145,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const ud = hits[i].object.userData;
       if (!ud || !ud.hitKind) continue;
       if (ud.hitKind === "orb" && !paintMode && !heatmapMode) return { kind: "orb" };
+      if (ud.hitKind === "ai_orb" && aiOrb.visible && !paintMode && !heatmapMode) return { kind: "ai_orb" };
       if (ud.hitKind === "landmark" && !paintMode && !heatmapMode) return { kind: "landmark", landmark: ud.landmark };
       if (ud.hitKind === "key" && ud.keyId) return { kind: "key", keyId: ud.keyId, buildingId: getKeyBuildingId(ud.keyId) };
       if (ud.hitKind === "rim") return { kind: "rim" };
@@ -1161,7 +1190,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     }
 
     if (isMini) {
-      miniOrb.root.position.y = 0.745 + miniOrb.hopY * 0.38;
+      miniOrb.root.position.y = 0.745 + Math.min(0.24, miniOrb.hopY * 0.26);
       miniOrb.step(dt, simTime);
       for (let i = 0; i < miniFlowerNodes.length; i++) {
         const mf = miniFlowerNodes[i];
@@ -1289,11 +1318,12 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       const lm = landmarkNodes[li];
       const isHov = hoveredLandmark === lm.kind && !paintMode && !heatmapMode;
       const shouldPulse = !paintMode && !heatmapMode && (
-        (lm.kind === "bouquet" && basketReady) ||
-        (lm.kind === "shop" && shopReady) ||
-        (lm.kind === "edit" && editReady)
+        (landmarkBeaconKind && lm.kind === landmarkBeaconKind) ||
+        (!landmarkBeaconKind && lm.kind === "bouquet" && basketReady) ||
+        (!landmarkBeaconKind && lm.kind === "shop" && shopReady) ||
+        (!landmarkBeaconKind && lm.kind === "edit" && editReady)
       );
-      if (shouldPulse && !beaconLm) beaconLm = lm;
+      if (landmarkBeaconKind && lm.kind === landmarkBeaconKind && !paintMode && !heatmapMode) beaconLm = lm;
       const readyPulse = shouldPulse ? (1 + Math.sin(simTime * 3.0) * 0.036) : 1.0;
       const tgtScale = lm.baseScale * (isHov ? 1.10 : readyPulse);
       lm.curScale += (tgtScale - lm.curScale) * Math.min(1, dt * 12);
@@ -1302,7 +1332,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       lm.node.position.y = lm.baseY + (isHov ? 0.035 : bobY);
     }
     if (landmarkBeaconMesh) {
-      if (beaconLm && !(stateRef && stateRef.onboardStep === "hello")) {
+      if (beaconLm && !(stateRef && (stateRef.onboardStep === "hello" || stateRef.onboardStep === "ready"))) {
         const lp = 0.5 + 0.5 * Math.sin(simTime * 3.6);
         landmarkBeaconMesh.visible = true;
         landmarkBeaconMesh.position.set(beaconLm.node.position.x, beaconLm.baseY + 0.04, beaconLm.node.position.z);
@@ -1320,9 +1350,15 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     auraGroup.position.set(0.36, 0.324 - spaceDip, 2.02);
     auraGroup.scale.setScalar(0.98 + 0.03 * Math.sin(simTime * 1.6));
 
-    aiBlend += ((aiActive && !heatmapMode ? 1.0 : 0.0) - aiBlend) * Math.min(1, dt * 3.0);
-    aiOrb.visible = aiBlend > 0.03;
-    aiAuraRing.visible = aiOrb.visible;
+    if (heatmapMode) {
+      aiBlend = 0;
+      aiOrb.visible = false;
+      aiAuraRing.visible = false;
+    } else {
+      aiBlend += ((aiActive ? 1.0 : 0.0) - aiBlend) * Math.min(1, dt * 3.0);
+      aiOrb.visible = aiBlend > 0.03;
+      aiAuraRing.visible = aiOrb.visible;
+    }
     if (aiOrb.visible) {
       aiPatrolTimer -= dt;
       if (aiPatrolTimer <= 0) {
@@ -1462,20 +1498,29 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     },
     setCloudsVisible: function (on) { showClouds = !!on; cloudGroup.visible = showClouds && !heatmapMode; },
     setDetailMode: function (on) { detailMode = !!on; },
-    setHeatmap: function (on) { heatmapMode = !!on; applyThemeColors(); updateCamera(); syncVisualState(); },
+    setHeatmap: function (on) {
+      heatmapMode = !!on;
+      if (heatmapMode) { aiBlend = 0; aiOrb.visible = false; aiAuraRing.visible = false; }
+      applyThemeColors(); updateCamera(); syncVisualState();
+    },
     setPaintMode: function (pm) { paintMode = pm || null; },
     setGuideKey: function (kid) { guideKeyId = kid || ""; },
+    setLandmarkBeacon: function (kind) { landmarkBeaconKind = kind || ""; },
     setSelectedEditKey: function (kid) { selectedEditKeyId = kid || ""; },
     setAiActive: function (on) {
       aiActive = !!on;
-      if (aiActive && aiBlend < 0.2) aiBlend = 1.0;
-      aiOrb.visible = aiActive && !heatmapMode;
-      aiAuraRing.visible = aiOrb.visible;
-      if (aiOrb.visible) {
+      if (aiActive && !heatmapMode && aiBlend < 0.2) aiBlend = 1.0;
+      if (!aiActive && heatmapMode) aiBlend = 0;
+      if (aiActive && !heatmapMode) {
+        aiOrb.visible = true;
+        aiAuraRing.visible = true;
         aiOrb.root.position.set(aiPos.x, 1.18, aiPos.z);
         aiOrb.root.scale.setScalar(0.31);
         aiAuraRing.position.set(aiPos.x, KEY_PIVOT_Y + BED_TOP_Y + 0.03, aiPos.z);
         aiOrb.step(0.016, simTime);
+      } else if (heatmapMode) {
+        aiOrb.visible = false;
+        aiAuraRing.visible = false;
       }
       renderer.render(scene, camera);
     },
@@ -1518,7 +1563,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
         miniOrb.nudgeProp(0.75);
       }
 
-      if (!isMini) {
+      if (!isMini && !heatmapMode) {
         const sid = getKeySoilId(kid);
         const sdef = DATA.SOILS[sid];
         if (sdef && sdef.water) spawnRipple3d(kn.wx, kn.wz, 0xeef8ff, 1.05, 0.56, 0.24);
@@ -1533,7 +1578,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     celebrateHarvest: function (kid, flower, isDew, label) {
       heroOrb.celebrate(isDew);
       miniOrb.celebrate(isDew);
-      if (isMini) return;
+      if (isMini || heatmapMode) return;
       const kn = keyNodes[kid];
       if (!kn) return;
       const colHex = flower && flower.hex ? parseInt(flower.hex.replace("#", ""), 16) : 0xf2a69c;
@@ -1547,7 +1592,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       heroOrb.nudgeProp(1.35);
       heroOrb.hop(1.45);
       miniOrb.nudgeProp(1.2);
-      if (!kn || isMini) return;
+      if (!kn || isMini || heatmapMode) return;
       const dx = kn.wx - 0.36;
       heroOrb.targetYaw = Math.max(-0.52, Math.min(0.52, dx * 0.08));
       heroOrb.targetPitch = -0.34;
@@ -1561,13 +1606,13 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     celebrateBouquet: function (label) {
       heroOrb.celebrate(true);
       miniOrb.celebrate(true);
-      if (isMini) return;
+      if (isMini || heatmapMode) return;
       spawnMotes3d(1.44, 0.76, 2.04, 8, 0xffe296);
       if (label) popHtmlText(label, new THREE.Vector3(1.44, 1.26, 2.04), "#fff0b0");
     },
     celebrateFertilizerGain: function (label) {
       aiOrb.impulseSquash(-1.8);
-      if (isMini) return;
+      if (isMini || heatmapMode) return;
       const fx = aiOrb.visible ? aiPos.x : 0.36;
       const fz = aiOrb.visible ? aiPos.z : 1.45;
       spawnMotes3d(fx, 1.02, fz, 6, 0x8ef0b0);
@@ -1575,7 +1620,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
       if (label) popHtmlText(label, new THREE.Vector3(fx, 1.38, fz), "#b8f5c8");
     },
     celebrateTillStep: function (kid) {
-      if (isMini) return;
+      if (isMini || heatmapMode) return;
       const kn = keyNodes[kid];
       if (!kn) return;
       spawnMotes3d(kn.wx, 0.52, kn.wz, 4, 0xd8b88c);
@@ -1584,7 +1629,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     celebrateTill: function (kid, label) {
       heroOrb.hop(1.35);
       heroOrb.nudgeProp(1.1);
-      if (isMini) return;
+      if (isMini || heatmapMode) return;
       const kn = keyNodes[kid];
       if (!kn) return;
       kn.plantScale = 0.56;
@@ -1596,7 +1641,7 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     triggerFertilizerShower: function (label) {
       heroOrb.celebrate(true);
       miniOrb.celebrate(true);
-      if (isMini) return;
+      if (isMini || heatmapMode) return;
       DATA.KEYBOARD_LAYOUT.forEach(function (k, idx) {
         const kn = keyNodes[k.id];
         if (!kn || !(stateRef && stateRef.plots && stateRef.plots[k.id])) return;
@@ -1608,16 +1653,25 @@ window.createIslandWorld3D = function createIslandWorld3D(canvas, fxLayer) {
     },
     popCoins: function (kid, label) {
       const kn = keyNodes[kid];
-      if (!kn || isMini) return;
+      if (!kn || isMini || heatmapMode) return;
       spawnMotes3d(kn.wx, 0.62, kn.wz, 3, 0xffe096);
       if (label) popHtmlText(label, new THREE.Vector3(kn.wx, 1.04, kn.wz), "#fff0b0");
     },
     pokeOrb: function () {
       heroOrb.impulseSquash(-3.8); miniOrb.impulseSquash(-3.8);
-      heroOrb.hop(2.1); miniOrb.hop(1.8);
+      heroOrb.hop(2.1); miniOrb.hop(1.6);
       heroOrb.playOneshot("squished", ["unsquishing", "petted"]);
       miniOrb.playOneshot("squished", ["unsquishing", "petted"]);
-      spawnMotes3d(heroOrb.root.position.x, 1.22, heroOrb.root.position.z, 4, 0xffe096);
+      if (!isMini && !heatmapMode) {
+        spawnMotes3d(heroOrb.root.position.x, 1.22, heroOrb.root.position.z, 4, 0xffe096);
+      }
+    },
+    pokeAiOrb: function () {
+      aiOrb.impulseSquash(-3.4);
+      aiOrb.playOneshot("petted");
+      if (!isMini && !heatmapMode && aiOrb.visible) {
+        spawnMotes3d(aiPos.x, 1.24, aiPos.z, 5, 0x7cb8ff);
+      }
     },
     getKeyRect: function (kid) {
       const kn = keyNodes[kid];

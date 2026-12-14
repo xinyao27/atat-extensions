@@ -24,6 +24,16 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
   const customHatMount = new THREE.Group(); headPivot.add(customHatMount);
   const propPivot = new THREE.Group(); headPivot.add(propPivot);
 
+  function tagHitMesh(obj) {
+    if (!obj) return;
+    obj.traverse(function (o) {
+      if (o.isMesh) {
+        if (opts.hitKind) o.userData.hitKind = opts.hitKind;
+        if (opts.miniTarget) o.userData.miniTarget = opts.miniTarget;
+      }
+    });
+  }
+
   const hasProp = !!(opts.withCan || opts.withBasket);
   let leftFoot = null, rightFoot = null;
   if (hasProp) {
@@ -33,12 +43,13 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
       const hand = new THREE.Mesh(limbGeo, limbMat);
       hand.scale.set(0.075, 0.070, 0.075);
       hand.position.set(-0.02, 0.01, 0.0);
+      tagHitMesh(hand);
       propPivot.add(hand);
     }
     leftFoot = new THREE.Mesh(limbGeo, limbMat);
-    leftFoot.scale.set(0.20, 0.14, 0.23); leftFoot.position.set(-0.30, -0.92, 0.40); feetPivot.add(leftFoot);
+    leftFoot.scale.set(0.20, 0.14, 0.23); leftFoot.position.set(-0.30, -0.92, 0.40); tagHitMesh(leftFoot); feetPivot.add(leftFoot);
     rightFoot = new THREE.Mesh(limbGeo, limbMat);
-    rightFoot.scale.set(0.20, 0.14, 0.23); rightFoot.position.set(0.30, -0.92, 0.40); feetPivot.add(rightFoot);
+    rightFoot.scale.set(0.20, 0.14, 0.23); rightFoot.position.set(0.30, -0.92, 0.40); tagHitMesh(rightFoot); feetPivot.add(rightFoot);
   }
 
   const actor = {
@@ -80,14 +91,21 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
   };
   root.visible = actor.visible;
 
+  let hatReqSeq = 0;
+  let propReqSeq = 0;
+
   actor.setHat = async function (nextHat) {
+    const req = ++hatReqSeq;
     actor.hatId = nextHat || "none";
-    if (actor.customHatNode) { customHatMount.remove(actor.customHatNode); actor.customHatNode = null; }
+    while (customHatMount.children.length) customHatMount.remove(customHatMount.children[0]);
+    actor.customHatNode = null;
     if (CUSTOM_HATS[actor.hatId]) {
       const hn = await loadGlb(CUSTOM_HATS[actor.hatId]);
-      if (hn && actor.hatId === nextHat) {
+      if (hn && req === hatReqSeq && actor.hatId === nextHat) {
+        while (customHatMount.children.length) customHatMount.remove(customHatMount.children[0]);
         const clone = hn.clone(true);
         enableShadows(clone, true, false);
+        tagHitMesh(clone);
         customHatMount.add(clone);
         actor.customHatNode = clone;
       }
@@ -96,12 +114,15 @@ window.createBloomOrbActor = function createBloomOrbActor(THREE, loadGlb, enable
 
   actor.setProp = async function (propFile) {
     if (!hasProp || actor.propFile === propFile) return;
+    const req = ++propReqSeq;
     actor.propFile = propFile;
     if (actor.propNode) { propPivot.remove(actor.propNode); actor.propNode = null; }
     const pn = await loadGlb(propFile);
-    if (pn && actor.propFile === propFile) {
+    if (pn && req === propReqSeq && actor.propFile === propFile) {
+      if (actor.propNode) { propPivot.remove(actor.propNode); actor.propNode = null; }
       const clone = pn.clone(true);
       enableShadows(clone, true, false);
+      tagHitMesh(clone);
       propPivot.add(clone);
       actor.propNode = clone;
     }

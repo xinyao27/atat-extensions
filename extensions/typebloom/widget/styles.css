@@ -12,7 +12,7 @@
   --atat-accent-hover: #3B7BFF;
 
   --atat-glass-fill: rgb(40 40 42 / .75);
-  --atat-glass-backdrop: blur(6px) saturate(2.6);
+  --atat-glass-backdrop: blur(4px) saturate(2.8);
   --atat-glass-rim:
     inset 0 0 0 .55px rgb(0 0 0 / .66),
     0 0 0 .2px rgb(0 0 0 / .72),
@@ -31,7 +31,7 @@
 
   --atat-text-primary: #fff;
   --atat-text-secondary: rgb(255 255 255 / .72);
-  --atat-text-tertiary: rgb(255 255 255 / .52);
+  --atat-text-tertiary: rgb(255 255 255 / .55);
   --atat-hairline: rgb(255 255 255 / .10);
   --atat-row-hover: rgb(255 255 255 / .08);
   --atat-slot-hover: rgb(255 255 255 / .16);
@@ -185,6 +185,8 @@ html, body {
 .stage.is-mini #heat-banner,
 .stage.is-mini #onboard-pill { display: none !important; }
 .stage.is-heatmap #coin-dock { opacity: 0; pointer-events: none; }
+.stage.sheet-open #rail-right,
+.stage.sheet-open #coin-dock { display: none !important; }
 
 /* ── Ultra-Minimal Right AtAt Liquid Glass Rail (5 Essential Desktop-Widget Controls Only!) ── */
 .atat-rail {
@@ -220,7 +222,7 @@ html, body {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .24), 0 0 10px rgb(37 107 255 / .36);
 }
 .rail-btn.danger:hover { background: rgb(215 68 68 / .86); box-shadow: none; color: #fff; }
-.rail-btn.resize-btn { cursor: nwse-resize; }
+.rail-btn.resize-btn { cursor: nesw-resize; }
 
 /* Instant Frosted-Glass Side-Rail Tooltips */
 .rail-btn::after {
@@ -268,16 +270,17 @@ html, body {
 }
 .atat-ai-mark[hidden] { display: none !important; }
 
-/* Inline Top Garden Edit / Heatmap Bar (Never Clips Offscreen!) */
+/* Inline Top Garden Edit / Heatmap Bar (Clean Multi-Row Wrap — Never Hides Swatches!) */
 .paint-pill {
-  z-index: 26; padding: 0 5px 0 8px; gap: 4px; white-space: nowrap;
-  max-width: calc(100% - 16px);
+  z-index: 26; height: auto; min-height: 32px;
+  padding: 4px 6px 4px 8px; gap: 4px 6px;
+  flex-wrap: wrap; justify-content: center;
+  width: max-content; max-width: calc(100% - 108px);
 }
 .paint-swatches {
-  display: flex; align-items: center; gap: 3px;
-  flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px;
+  flex: 0 1 auto; min-width: 0;
 }
-.paint-swatches::-webkit-scrollbar { display: none; }
 @media (max-width: 720px) {
   #paint-text { display: none; }
 }
@@ -319,6 +322,7 @@ html, body {
 /* Keyboard-Farm Style Cold-Open "hello" Floating Word Dock & Welcome Card */
 .hello-dock {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 108px);
   padding: 5px 8px 5px 7px; border-radius: 16px;
   display: inline-flex; align-items: center; gap: 7px;
   background: var(--atat-glass-fill);
@@ -392,10 +396,11 @@ html, body {
 /* Unified Top-Center First-Loop Progression Capsule */
 .onboard-pill {
   top: 10px; bottom: auto; height: 32px; padding: 0 7px 0 8px; gap: 7px; z-index: 25;
+  width: max-content; max-width: calc(100% - 108px);
 }
 .onboard-step-badge {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 18px; padding: 0 6px; border-radius: 9px;
+  height: 18px; padding: 0 6px; border-radius: 9px; flex-shrink: 0;
   background: rgb(37 107 255 / .28); color: #b9d5ff;
   box-shadow: inset 0 0 0 .5px rgb(120 174 255 / .45);
   font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums;
@@ -404,6 +409,7 @@ html, body {
 .onboard-skip {
   border: none; background: transparent; color: var(--atat-text-tertiary);
   font-family: inherit; font-size: 11px; padding: 4px 6px; border-radius: 10px; cursor: pointer;
+  white-space: nowrap; flex-shrink: 0;
 }
 .onboard-skip:hover { color: #fff; background: rgb(255 255 255 / .10); }
 
@@ -456,13 +462,18 @@ html, body {
   box-shadow: var(--atat-glass-rim), var(--atat-glass-shadow);
   color: #fff; font-size: 11.5px; font-weight: 500;
   pointer-events: none; z-index: 35; white-space: nowrap;
+  max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis;
+}
+@media (max-width: 760px) {
+  .stage:not(.is-mini):not(.sheet-open) .atat-toast { bottom: 44px; }
 }
 .stage.sheet-open .atat-toast {
-  top: 10px; bottom: auto;
+  top: auto; bottom: 12px;
 }
 .stage.is-mini .atat-toast {
   top: 6px; bottom: auto; left: 10px; transform: none;
   padding: 3px 9px; font-size: 10px; border-radius: 10px;
+  max-width: calc(100% - 94px);
 }
 .atat-toast[hidden] { display: none !important; }
 
@@ -475,7 +486,7 @@ html, body {
 .atat-backdrop[hidden] { display: none !important; }
 
 .atat-panel {
-  width: min(636px, calc(100% - 20px)); max-height: calc(100% - 16px);
+  width: min(676px, calc(100% - 20px)); max-height: calc(100% - 16px);
   display: flex; flex-direction: column;
   border-radius: 16px;
   background: var(--atat-panel-bg);
@@ -526,7 +537,7 @@ html, body {
 .atat-hairline { height: 0.5px; background: var(--atat-hairline); flex-shrink: 0; }
 
 .atat-panel-body {
-  padding: 10px 14px 12px; overflow-y: auto; flex: 1;
+  padding: 10px 14px 12px; overflow-x: hidden; overflow-y: auto; flex: 1;
   display: flex; flex-direction: column; gap: 8px;
 }
 .atat-panel-body::-webkit-scrollbar { width: 3px; }
@@ -586,18 +597,18 @@ html, body {
 
 /* ── Wide Split-Stage Florist Workbench (Zero Scroll, Tactile Stem Pop-In!) ── */
 .bq-workbench {
-  display: grid; grid-template-columns: 232px 1fr; gap: 14px;
-  align-items: stretch; min-height: 256px;
+  display: grid; grid-template-columns: 210px 1fr; gap: 12px;
+  align-items: stretch; min-height: 248px;
 }
 .bq-left {
   display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px;
-  padding: 6px 10px 8px; border-radius: 13px;
+  padding: 6px 8px 8px; border-radius: 13px;
   background: radial-gradient(ellipse 74% 58% at 50% 18%, rgb(255 232 192 / .14), rgb(16 17 20 / .62) 72%);
   box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .08);
   position: relative;
 }
 .bq-stage-vis {
-  position: relative; width: 204px; height: 196px; flex-shrink: 0;
+  position: relative; width: 192px; height: 184px; flex-shrink: 0; overflow: hidden;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bq-stage-vis.cinch {
@@ -719,10 +730,18 @@ html, body {
   font-size: 8.5px; font-weight: 600; line-height: 1.3;
 }
 
-.bq-footer {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 2px;
+.bq-empty-nudge {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 9px; border-radius: 9px;
+  background: rgb(37 107 255 / .14); box-shadow: inset 0 0 0 .5px rgb(120 174 255 / .32);
+  font-size: 11px; color: rgb(255 255 255 / .90);
 }
-.bq-footer-left, .bq-footer-right { display: flex; align-items: center; gap: 6px; }
+.bq-empty-nudge[hidden] { display: none !important; }
+.bq-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-top: 2px; min-width: 0;
+}
+.bq-footer-left, .bq-footer-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.bq-footer .atat-btn { padding: 0 9px; font-size: 11px; }
 
 /* Saved Bouquet Showcase Gallery */
 .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -772,7 +791,8 @@ html, body {
 .kf-card:hover:not(:disabled) { background: rgb(255 255 255 / .12); transform: translateY(-1px); }
 .kf-card:active:not(:disabled) { transform: scale(0.97); }
 .kf-card.active { background: rgb(37 107 255 / .20); box-shadow: inset 0 0 0 1px rgb(37 107 255 / .60); }
-.kf-card:disabled { opacity: 0.45; cursor: default; }
+.kf-card.is-locked, .kf-card.is-maxed, .kf-card:disabled { opacity: 0.56; }
+.kf-card.is-locked:hover, .kf-card.is-maxed:hover { opacity: 0.78; background: rgb(255 255 255 / .09); transform: none; }
 .kf-card img { width: 42px; height: 42px; object-fit: contain; }
 .kf-card-name { font-size: 12px; font-weight: 500; color: #fff; }
 .kf-card-sub { font-size: 10px; color: var(--atat-text-tertiary); }
@@ -870,7 +890,8 @@ html, body {
 }
 .shop-tile-card:hover:not(:disabled) { background: rgb(255 255 255 / .12); transform: translateY(-1px); }
 .shop-tile-card:active:not(:disabled) { transform: scale(0.97); }
-.shop-tile-card:disabled { opacity: 0.56; cursor: default; }
+.shop-tile-card.is-locked, .shop-tile-card:disabled { opacity: 0.58; }
+.shop-tile-card.is-locked:hover { opacity: 0.80; background: rgb(255 255 255 / .09); transform: none; }
 .shop-tile-swatch {
   width: 34px; height: 18px; border-radius: 6px;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), 0 2px 6px rgb(0 0 0 / .28);
@@ -938,8 +959,8 @@ html, body {
   .codex-icon-btn img { width: 28px; height: 32px; }
   .codex-detail { padding: 8px; gap: 3px; }
   .codex-detail img { width: 52px; height: 60px; }
-  .recipe-grid { gap: 4px; }
-  .recipe-pill-card { padding: 3.5px 7px; }
+  .recipe-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .recipe-pill-card { padding: 3.5px 6px; }
   .settings-col { padding: 3px 6px; gap: 0; }
   .settings-col .atat-row { padding: 3.5px 5px; }
   .audio-row { padding: 4px 5px; }
