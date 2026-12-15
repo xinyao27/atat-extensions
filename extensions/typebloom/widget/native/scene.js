@@ -6,9 +6,12 @@
 (function () {
   const host = window.atatScene;
   if (!host) return;
+  host.loadScript("widget/i18n.js");
   host.loadScript("widget/data.js");
+  const I18N = window.TYPEBLOOM_I18N;
   const DATA = window.ORB_COVE_DATA;
-  if (!DATA) return;
+  if (!DATA || !I18N) return;
+  const T = I18N.t;
 
   const FULL_W = 860, FULL_H = 378, MINI_W = 288, MINI_H = 96;
   const ASPECT = FULL_W / FULL_H;
@@ -167,7 +170,7 @@
         const wid = (typeof g.wrapId === "string" && DATA.WRAP_BY_ID[g.wrapId]) ? g.wrapId : "kraft";
         return {
           id: typeof g.id === "string" && g.id ? g.id : ("b_" + i),
-          name: typeof g.name === "string" && g.name ? g.name : "田园花束",
+          name: typeof g.name === "string" && g.name ? g.name : I18N.customBouquet("default_bq"),
           wrapId: wid,
           stems: g.stems.slice(0, 5).map(function (x) { return { flowerId: x.flowerId, dew: !!x.dew }; }),
           price: Math.floor(safeNum(g.price, 0, 0)),
@@ -196,13 +199,8 @@
   let lastAgentGainAt = 0;
   let bloomIdx = 0, keyIdx = 0;
 
-  const BLDG_SHORT_BUFF = {
-    lantern: "生长 +30%",
-    sprinkler: "冷门催花",
-    beehive: "35% 多采1枝",
-    greenhouse: "晨露翻倍",
-    arch: "售价 +15%",
-  };
+  const BLDG_SHORT_BUFF = {};
+  DATA.BUILDINGS.forEach(function (b) { BLDG_SHORT_BUFF[b.id] = b.shortBuff || ""; });
   const HAT_SWATCH = { none: 0x2b2f38, fisher: 0xe5c884, crown: 0xf2c144 };
   const ROLE_RANK = { line: 0, focal: 1, filler: 2 };
   const RECIPES_BY_MULT = DATA.BOUQUET_RECIPES.slice().sort(function (a, b) { return b.mult - a.mult; });
@@ -340,6 +338,7 @@
       let extraSc = it.role === "line" ? 1.04 : (it.role === "filler" ? 0.92 : 1.0);
       return {
         uid: it.stem.uid,
+        name: it.fl.name || DATA.shortFlowerName(it.fl),
         sprite: it.fl.sprite || "",
         colorHex: hexToInt(it.fl.hex, 0xf4a8b8),
         x: Math.round(sl.x * (isVase ? 0.82 : 1.0)),
@@ -434,11 +433,11 @@
         if (v > topVal) { topVal = v; topId = kid; }
       });
       const topDef = topId ? DATA.KEY_BY_ID[topId] : null;
-      topCapsule = { kind: "heatmap", stats: (topVal > 0 && topDef) ? ("最常敲 " + topDef.label) : "敲键热力图" };
+      topCapsule = { kind: "heatmap", stats: (topVal > 0 && topDef) ? T("heat_top", { k: topDef.label }) : T("heat_title") };
     } else if (paintMode && !state.miniMode) {
       const chips = [
-        { kind: "swap", id: "", title: "换位", active: paintMode.kind === "swap" },
-        { kind: "pickup", id: "", title: "收起", active: paintMode.kind === "pickup" },
+        { kind: "swap", id: "", title: T("tool_swap"), active: paintMode.kind === "swap" },
+        { kind: "pickup", id: "", title: T("tool_pickup"), active: paintMode.kind === "pickup" },
       ];
       DATA.SHOP_SOIL_ORDER.forEach(function (sid) {
         const cnt = (state.tileInventory || {})[sid] || 0;
@@ -451,7 +450,7 @@
       });
       DATA.BUILDINGS.forEach(function (b) {
         const cnt = (state.bldgInventory || {})[b.id] || 0;
-        if (cnt > 0) chips.push({ kind: "building", id: b.id, title: b.name.replace(/^(庭院|铜制|杉木|迷你|爬藤)/, "") + " " + cnt, active: paintMode.kind === "building" && paintMode.id === b.id });
+        if (cnt > 0) chips.push({ kind: "building", id: b.id, title: (b.shortName || b.name) + " " + cnt, active: paintMode.kind === "building" && paintMode.id === b.id });
       });
       topCapsule = { kind: "paint", chips: chips };
     } else if (!state.miniMode && state.onboardStep === "hello") {
@@ -462,30 +461,30 @@
         letters: HELLO_SEQ.map(function (ch, i) {
           return { char: ch.toLowerCase(), state: i < idx ? "done" : (i === idx ? "cur" : "todo") };
         }),
-        hint: "敲 " + guideKeyId + " 键（" + idx + "/5）",
+        hint: T("hello_hint", { k: guideKeyId, i: idx }),
       };
     } else if (!state.miniMode && state.onboardStep === "done" && !state.guideDismissed) {
       if ((state.totalBouquets || 0) === 0 && state.basket.length < 3) {
-        topCapsule = { kind: "onboard", badge: "1/4", text: "继续敲字采满 3 枝花（" + state.basket.length + "/3）", cta: "" };
+        topCapsule = { kind: "onboard", badge: "1/4", text: T("ob_1", { n: state.basket.length }), cta: "" };
       } else if ((state.totalBouquets || 0) === 0 && state.basket.length >= 3) {
         landmarkBeaconKind = "bouquet";
-        topCapsule = { kind: "onboard", badge: "2/4", text: "采够 " + state.basket.length + " 枝啦！去花艺台扎第一束花", cta: "去扎花束" };
+        topCapsule = { kind: "onboard", badge: "2/4", text: T("ob_2", { n: state.basket.length }), cta: T("ob_2_cta") };
       } else if (boughtTiles === 0 && (state.coins || 0) >= 50) {
         landmarkBeaconKind = "shop";
-        topCapsule = { kind: "onboard", badge: "3/4", text: "赚够 " + state.coins + " 金！去花摊买第一块彩花土", cta: "逛花摊" };
+        topCapsule = { kind: "onboard", badge: "3/4", text: T("ob_3_buy", { c: I18N.coin(state.coins) }), cta: T("ob_3_shop") };
       } else if (boughtTiles === 0 && (state.coins || 0) < 50) {
         if (state.basket.length >= 3) {
           landmarkBeaconKind = "bouquet";
-          topCapsule = { kind: "onboard", badge: "3/4", text: "再售一束花攒够 50 金（当前 " + state.coins + " 金）", cta: "去扎花束" };
+          topCapsule = { kind: "onboard", badge: "3/4", text: T("ob_3_sell", { c: I18N.coin(state.coins || 0) }), cta: T("ob_2_cta") };
         } else if (state.gallery.length > 0) {
           landmarkBeaconKind = "bouquet";
-          topCapsule = { kind: "onboard", badge: "3/4", text: "去展柜售出收藏的花束，攒够 50 金买彩花土", cta: "去展柜" };
+          topCapsule = { kind: "onboard", badge: "3/4", text: T("ob_3_gal"), cta: T("ob_3_gal_cta") };
         } else {
-          topCapsule = { kind: "onboard", badge: "3/4", text: "继续敲字采花售卖，攒够 50 金买彩花土（" + state.coins + "/50 金）", cta: "" };
+          topCapsule = { kind: "onboard", badge: "3/4", text: T("ob_3_type", { n: state.coins || 0 }), cta: "" };
         }
       } else if (boughtTiles > 0 && invTiles > 0) {
         landmarkBeaconKind = "edit";
-        topCapsule = { kind: "onboard", badge: "4/4", text: "把刚买的地块铺到喜欢的键位", cta: "去铺花土" };
+        topCapsule = { kind: "onboard", badge: "4/4", text: T("ob_4"), cta: T("ob_4_cta") };
       } else if (boughtTiles > 0 && invTiles === 0 && (state.totalBouquets || 0) > 0) {
         state.guideDismissed = true;
       }
@@ -549,11 +548,12 @@
     const fert = state.fertilizer || 0;
     const remSec = Math.max(0, Math.ceil(((state.fertBoostUntil || 0) - Date.now()) / 1000));
     let fertText = "";
-    if (remSec > 0) fertText = "✦ 丰饶 " + remSec + "s" + (fert > 0 ? (" · " + fert + "肥") : "");
-    else if (fert > 0) fertText = "✦ " + fert + " 肥";
+    if (remSec > 0) fertText = fert > 0 ? T("fert_active_more", { s: remSec, n: fert }) : T("fert_active", { s: remSec });
+    else if (fert > 0) fertText = T("fert_ready", { n: fert });
 
     host.setHud({
       coins: state.coins || 0,
+      coinText: I18N.coinHud(state.coins || 0),
       dailyKeys: state.dailyKeyPresses || 0,
       aiActive: !!aiSession.active,
       fertText: fertText,
@@ -600,7 +600,7 @@
     state.soils[kid] = "loam";
     resetPlotForKey(kid, true);
     if (!silent) playSfx("plant");
-    host.triggerFX("till", { keyId: kid, label: state.onboardStep === "hello" ? "" : "开垦花土" });
+    host.triggerFX("till", { keyId: kid, label: state.onboardStep === "hello" ? "" : T("fx_till") });
     return true;
   }
 
@@ -633,13 +633,13 @@
       state.codexFlowers[fl.id] = (state.codexFlowers[fl.id] || 0) + qty;
       const shortFl = DATA.shortFlowerName(fl);
       const label = added > 0
-        ? (plot.dew ? ("晨露·" + shortFl) : ("+" + added + " " + shortFl))
-        : ("花篮满 +" + overflowCoins + "金");
+        ? (plot.dew ? T("fx_dew", { fl: shortFl }) : T("fx_added", { n: added, fl: shortFl }))
+        : T("fx_overflow", { c: I18N.coinCompact(overflowCoins) });
       const hex = fl.hex ? parseInt(fl.hex.replace("#", ""), 16) : 0xf2a69c;
       host.triggerFX("harvest", { keyId: kid, hex: hex, dew: !!plot.dew, label: label });
       if (!isSprinkler) playSfx(isAi ? "ai" : "bloom");
       if (state.miniMode) {
-        miniBloomText = plot.dew ? ("晨露·" + shortFl) : ("+" + qty + " " + shortFl);
+        miniBloomText = plot.dew ? T("fx_dew", { fl: shortFl }) : T("fx_added", { n: qty, fl: shortFl });
         miniBloomSprite = fl.sprite || "";
         if (miniBloomTimer) clearTimeout(miniBloomTimer);
         miniBloomTimer = setTimeout(function () { miniBloomText = ""; miniBloomSprite = ""; syncSceneAndHud(); }, 2800);
@@ -755,9 +755,9 @@
     state.fertilizer = Math.min(99, (state.fertilizer || 0) + n);
     state.agentRunsToday = (state.agentRunsToday || 0) + n;
     state.totalAgentRuns = (state.totalAgentRuns || 0) + n;
-    host.triggerFX("fertGain", { label: "+" + n + " 灵感花肥" });
+    host.triggerFX("fertGain", { label: T("fx_fert_gain", { n: n }) });
     if (isFirst && !state.miniMode && !activeSheet) {
-      host.showToast("AtAt Agent 协作送来灵感花肥！点左下角「✦ 肥」可催熟全田");
+      host.showToast(T("toast_fert_agent"));
     }
     syncSceneAndHud(); scheduleSave();
   }
@@ -765,7 +765,7 @@
   function useFertilizer() {
     if ((state.fertilizer || 0) <= 0) {
       if ((state.fertBoostUntil || 0) > Date.now()) {
-        host.showToast("丰饶花期生效中 · 剩余 " + Math.max(1, Math.ceil((state.fertBoostUntil - Date.now()) / 1000)) + " 秒");
+        host.showToast(T("toast_fert_active", { s: Math.max(1, Math.ceil((state.fertBoostUntil - Date.now()) / 1000)) }));
       }
       return;
     }
@@ -773,7 +773,7 @@
       const sd = DATA.SOILS[state.soils[k.id]];
       return sd && sd.plantable && !state.buildings[k.id];
     });
-    if (!tilled.length) { host.showToast("先敲键盘开垦几格花土再撒肥吧"); return; }
+    if (!tilled.length) { host.showToast(T("toast_fert_need_soil")); return; }
     state.fertilizer -= 1;
     let bloomed = 0;
     tilled.forEach(function (k) {
@@ -793,8 +793,8 @@
     state.fertBoostUntil = Math.max(Date.now(), state.fertBoostUntil || 0) + 60000;
     playSfx("recipe");
     syncSceneAndHud();
-    host.triggerFX("fertShower", { label: "丰饶花期 · 生长×2" });
-    host.showToast(bloomed > 0 ? ("已撒肥！催开 " + bloomed + " 朵花，60 秒生长加倍") : "已撒肥！60 秒已垦花田生长加倍");
+    host.triggerFX("fertShower", { label: T("fx_fert_shower") });
+    host.showToast(bloomed > 0 ? T("toast_fert_bloomed", { n: bloomed }) : T("toast_fert_used"));
     scheduleSave();
   }
 
@@ -827,7 +827,7 @@
 
   function swapTwoKeys(a, b) {
     if (!a || !b || a === b) return;
-    if (a === "SPACE" || b === "SPACE") { host.showToast("空格键留给 ORB 散步，不能互换"); return; }
+    if (a === "SPACE" || b === "SPACE") { host.showToast(T("toast_space_swap")); return; }
     const ts = state.soils[a] || "grass"; state.soils[a] = state.soils[b] || "grass"; state.soils[b] = ts;
     const tp = state.plots[a]; if (state.plots[b]) state.plots[a] = state.plots[b]; else delete state.plots[a]; if (tp) state.plots[b] = tp; else delete state.plots[b];
     const tb = state.buildings[a]; if (state.buildings[b]) state.buildings[a] = state.buildings[b]; else delete state.buildings[a]; if (tb) state.buildings[b] = tb; else delete state.buildings[b];
@@ -838,7 +838,7 @@
   function applyPaintAtKey(kid) {
     if (!paintMode || !DATA.KEY_BY_ID[kid]) return;
     if (paintMode.kind === "swap") {
-      if (kid === "SPACE") { host.showToast("空格键留给 ORB 散步，不能互换"); return; }
+      if (kid === "SPACE") { host.showToast(T("toast_space_swap")); return; }
       if (!selectedEditKey) { selectedEditKey = kid; playSfx("ui"); syncSceneAndHud(); }
       else if (selectedEditKey === kid) { selectedEditKey = ""; playSfx("ui"); syncSceneAndHud(); }
       else { const first = selectedEditKey; selectedEditKey = ""; swapTwoKeys(first, kid); }
@@ -866,7 +866,7 @@
       const sid = paintMode.id;
       const oldSid = state.soils[kid] || "grass";
       if (oldSid === sid) return;
-      if (kid === "SPACE" && sid !== "pond" && sid !== "path") { host.showToast("空格键只能铺小径或池塘"); return; }
+      if (kid === "SPACE" && sid !== "pond" && sid !== "path") { host.showToast(T("toast_space_soil")); return; }
       if (!(kid === "SPACE" && sid === "path")) {
         if (((state.tileInventory || {})[sid] || 0) <= 0) { paintMode = pickNextEditTool(); syncSceneAndHud(); return; }
         state.tileInventory[sid] -= 1;
@@ -884,7 +884,7 @@
     }
     if (paintMode.kind === "building") {
       const bid = paintMode.id;
-      if (kid === "SPACE") { host.showToast("空格键不能放建筑"); return; }
+      if (kid === "SPACE") { host.showToast(T("toast_space_bldg")); return; }
       if (((state.bldgInventory || {})[bid] || 0) <= 0 || state.buildings[kid] === bid) return;
       if (state.buildings[kid]) { const ob = state.buildings[kid]; state.bldgInventory[ob] = (state.bldgInventory[ob] || 0) + 1; }
       const oldSid = state.soils[kid] || "grass";
@@ -928,40 +928,41 @@
     const w = activeSheet.which, tab = activeSheet.tab;
     if (w === "settings") {
       host.showSheet({
-        kind: "settings", title: "设置", sub: "", tabs: [],
+        kind: "settings", title: T("settings_title"), sub: "", tabs: [],
         sunMood: state.sunMood,
         muted: !!state.audio.muted,
         toggles: [
-          { id: "wallpaper", name: "动态桌面壁纸", on: !!state.wallpaperMode },
-          { id: "pin", name: "窗口置顶", on: !!state.alwaysOnTop },
-          { id: "wheelZoom", name: "滚轮缩放", on: !!state.wheelZoom },
-          { id: "showClouds", name: "天空飘云", on: !!state.showClouds },
-          { id: "detailMode", name: "键位字母", on: !!state.detailMode },
-          { id: "heatmap", name: "敲键热力图", on: !!heatmapOn },
+          { id: "wallpaper", name: T("set_wallpaper"), on: !!state.wallpaperMode },
+          { id: "pin", name: T("set_pin"), on: !!state.alwaysOnTop },
+          { id: "wheelZoom", name: T("set_zoom"), on: !!state.wheelZoom },
+          { id: "showClouds", name: T("set_clouds"), on: !!state.showClouds },
+          { id: "detailMode", name: T("set_keys"), on: !!state.detailMode },
+          { id: "heatmap", name: T("set_heat"), on: !!heatmapOn },
         ],
         sliders: [
-          { key: "music", label: "音乐", value: state.audio.music || 0 },
-          { key: "ambience", label: "环境", value: state.audio.ambience || 0 },
-          { key: "sfx", label: "花开", value: state.audio.sfx || 0 },
-          { key: "keyTap", label: "按键", value: state.audio.keyTap || 0 },
+          { key: "music", label: T("aud_music"), value: state.audio.music || 0 },
+          { key: "ambience", label: T("aud_ambience"), value: state.audio.ambience || 0 },
+          { key: "sfx", label: T("aud_sfx"), value: state.audio.sfx || 0 },
+          { key: "keyTap", label: T("aud_keytap"), value: state.audio.keyTap || 0 },
         ],
       });
       return;
     }
 
     if (w === "bouquet") {
+      const galLabel = T("bq_tab_gallery", { n: state.gallery.length + (state.gallery.length >= 20 ? "/24" : "") });
       const tabs = [
-        { id: "compose", label: "扎花束", active: tab === "compose" },
-        { id: "gallery", label: "展柜 " + state.gallery.length + (state.gallery.length >= 20 ? "/24" : ""), active: tab === "gallery" },
+        { id: "compose", label: T("bq_tab_compose"), active: tab === "compose" },
+        { id: "gallery", label: galLabel, active: tab === "gallery" },
       ];
       if (tab === "gallery") {
         const archMult = 1 + countTotalBuilding("arch") * 0.15;
         host.showSheet({
-          kind: "grid", title: "花艺台", sub: (state.coins || 0) + " 金", tabs: tabs,
+          kind: "grid", title: T("bq_title"), sub: I18N.coinHud(state.coins || 0), tabs: tabs,
           sections: [{
             cols: 3,
             style: "bouquet",
-            empty: "还没有收藏的花束，先去扎一束吧",
+            empty: T("bq_gal_empty"),
             cards: state.gallery.map(function (g) {
               const ev = DATA.evaluateBouquet(g.stems, g.wrapId || "kraft");
               const basePrice = (ev && isFinite(ev.price) && ev.price > 0) ? ev.price : (g.price || 0);
@@ -972,8 +973,8 @@
                 return fl ? fl.sprite : "";
               }).filter(Boolean);
               return {
-                id: g.id, title: g.name, sub: (g.stems || []).length + " 枝 · 点击售出",
-                badge: "+" + val + "金",
+                id: g.id, title: g.name, sub: T("bq_gal_sub", { n: (g.stems || []).length }),
+                badge: "+" + I18N.coinCompact(val),
                 wrapBack: wr.back || "", wrapFront: wr.front || "", stemSprites: stemSprites,
                 action: "galSell",
               };
@@ -1009,37 +1010,77 @@
         return acc + (fl ? Math.round(fl.price * (it.dew ? 2.1 : 1.0)) : 0);
       }, 0);
       const canUnlockNow = !wrapOwned;
+      const needMore = Math.max(0, 3 - draftStems.length);
       const sellText = !wrapOwned
-        ? ("解锁" + (wrap.shortName || wrap.name) + " · " + wrap.price + "金")
-        : (evalRes ? ("扎束售出 +" + finalPrice + "金") : "选 3 枝");
+        ? T("bq_unlock_wrap", { w: wrap.shortName || wrap.name, c: I18N.coinCompact(wrap.price) })
+        : (evalRes ? T("bq_sell_btn", { c: I18N.coinCompact(finalPrice) }) : (draftStems.length === 0 ? T("bq_pick_3") : T("bq_pick_more", { n: needMore })));
+
+      const selectedByFl = {};
+      draftStems.forEach(function (st) { selectedByFl[st.flowerId] = (selectedByFl[st.flowerId] || 0) + 1; });
+
+      const matchedRecipe = (evalRes && evalRes.recipeId)
+        ? (DATA.BOUQUET_RECIPES || []).find(function (r) { return r.id === evalRes.recipeId; })
+        : null;
+      const wrapBonusPct = wrap.bonus > 1 ? Math.round((wrap.bonus - 1) * 100) : 0;
+      let bouquetSub = "";
+      if (matchedRecipe) {
+        bouquetSub = wrapBonusPct > 0
+          ? T("bq_sub_recipe_wrap", { h: matchedRecipe.hint, w: wrap.shortName, p: wrapBonusPct })
+          : T("bq_sub_recipe", { h: matchedRecipe.hint });
+      } else if (evalRes) {
+        bouquetSub = T("bq_sub_custom", { m: Number(evalRes.mult || 1.5).toFixed(2) });
+      } else if (draftStems.length > 0) {
+        bouquetSub = T("bq_sub_progress", { c: draftStems.length, n: needMore });
+      } else {
+        bouquetSub = T("bq_sub_empty");
+      }
 
       host.showSheet({
         kind: "bouquet",
-        title: "花艺台",
-        sub: state.basket.length >= 36 ? (state.basket.length + "/48 枝") : (state.basket.length + " 枝"),
+        title: T("bq_title"),
+        sub: state.basket.length >= 36 ? T("bq_basket_full", { n: state.basket.length }) : T("bq_basket_sub", { n: state.basket.length }),
         tabs: tabs,
         wrapBack: wrap.back || "",
         wrapFront: wrap.front || "",
         foliage: foliage,
         placed: placed,
-        bouquetTitle: evalRes ? evalRes.name : (draftStems.length === 0 ? "点花插束（3–5 枝）" : ("再选 " + (3 - draftStems.length) + " 枝成束")),
+        bouquetTitle: evalRes ? evalRes.name : (draftStems.length === 0 ? T("bq_empty_title") : T("bq_need_title", { n: needMore })),
+        bouquetSub: bouquetSub,
+        stageHint: draftStems.length === 0 ? T("bq_stage_empty") : T("bq_stage_remove"),
         recipeMult: (evalRes && evalRes.isRecipe) ? ("×" + evalRes.mult) : "",
         wraps: DATA.WRAPS.map(function (wr) {
+          const pct = wr.bonus > 1 ? Math.round((wr.bonus - 1) * 100) : 0;
           return {
             id: wr.id,
             label: wr.shortName || wr.name,
             swatchHex: hexToInt(wr.swatch, 0xcfa87c),
             active: previewWrapId === wr.id,
             owned: !!state.unlockedWraps[wr.id],
+            isBase: pct === 0,
+            bonusText: pct > 0 ? ("+" + pct + "%") : T("bq_base"),
+            priceText: I18N.coinCompact(wr.price),
+            tipTitle: wr.name + (pct > 0 ? (" · +" + pct + "%") : ""),
+            tipDetail: wr.desc || "",
           };
         }),
         canSell: canUnlockNow || (!!evalRes && wrapOwned),
         canKeep: !!evalRes && wrapOwned,
         sellText: sellText,
         looseArmed: looseArmed && state.basket.length > 0,
-        looseText: (looseArmed && state.basket.length > 0) ? ("确认全部 +" + looseSum + "金") : "散售",
+        looseText: (looseArmed && state.basket.length > 0) ? T("bq_loose_confirm", { c: I18N.coinCompact(looseSum) }) : T("bq_loose"),
         flowers: DATA.FLOWERS.map(function (fl) {
-          return { id: fl.id, name: DATA.shortFlowerName(fl), count: (availByFl[fl.id] || []).length, sprite: fl.sprite };
+          const avail = availByFl[fl.id] || [];
+          const dewCount = avail.reduce(function (n, it) { return n + (it.dew ? 1 : 0); }, 0);
+          return {
+            id: fl.id,
+            name: DATA.shortFlowerName(fl),
+            count: avail.length,
+            selected: selectedByFl[fl.id] || 0,
+            dewCount: dewCount,
+            sprite: fl.sprite,
+            tipTitle: T("bq_flower_tip", { name: fl.name, c: I18N.coinCompact(fl.price) }),
+            tipDetail: fl.note || "",
+          };
         }),
       });
       return;
@@ -1047,8 +1088,8 @@
 
     if (w === "garden") {
       const tabs = [
-        { id: "tiles", label: "地块", active: tab === "tiles" },
-        { id: "bldgs", label: "建筑与装扮", active: tab === "bldgs" },
+        { id: "tiles", label: T("shop_tab_tiles"), active: tab === "tiles" },
+        { id: "bldgs", label: T("shop_tab_bldgs"), active: tab === "bldgs" },
       ];
       if (tab === "tiles") {
         const flowerSoils = ["rose", "honey", "indigo", "ivory"];
@@ -1062,8 +1103,8 @@
             id: sid,
             title: s.shortName,
             sub: s.shortHint || "",
-            cornerBadge: inv > 0 ? ("库存 " + inv) : "",
-            badge: prog.unlocked ? (price + "金") : (price + "金 · " + prog.label + " " + prog.cur + "/" + prog.target),
+            cornerBadge: inv > 0 ? T("shop_inv", { n: inv }) : "",
+            badge: prog.unlocked ? I18N.coinCompact(price) : (I18N.coinCompact(price) + " · " + prog.label + " " + prog.cur + "/" + prog.target),
             swatchHex: hexToInt(s.swatch, 0x9ac074),
             pillSwatch: true,
             dimmed: !prog.unlocked,
@@ -1076,20 +1117,20 @@
           if (cnt > 0) stockItems.push({ text: DATA.SOILS[sid].shortName + " ×" + cnt, swatchHex: hexToInt(DATA.SOILS[sid].swatch, 0x9ac074) });
         });
         host.showSheet({
-          kind: "grid", title: "商店", sub: (state.coins || 0) + " 金", tabs: tabs,
+          kind: "grid", title: T("shop_title"), sub: I18N.coinHud(state.coins || 0), tabs: tabs,
           sections: [
             { cols: 4, cards: flowerSoils.map(makeSoilCard) },
             { cols: 3, cards: specialSoils.map(makeSoilCard) },
           ],
           footer: {
-            items: stockItems.length ? stockItems : [{ text: "打字自动翻土开垦；购入彩土后可铺到常用键位" }],
-            cta: stockItems.length ? "铺到花田 →" : "编排换位 →",
+            items: stockItems.length ? stockItems : [{ text: T("shop_footer_empty") }],
+            cta: stockItems.length ? T("shop_footer_place") : T("shop_footer_edit"),
             ctaAction: "enterPaintFromShop",
           },
         });
       } else {
         host.showSheet({
-          kind: "grid", title: "商店", sub: (state.coins || 0) + " 金", tabs: tabs,
+          kind: "grid", title: T("shop_title"), sub: I18N.coinHud(state.coins || 0), tabs: tabs,
           sections: [
             {
               cols: 5,
@@ -1099,13 +1140,13 @@
                 const inv = (state.bldgInventory || {})[b.id] || 0;
                 const ownedTotal = placedCnt + inv;
                 const maxed = ownedTotal >= b.max;
-                let badge = b.price + "金";
-                if (!prog.unlocked) badge = b.price + "金 · " + prog.label + " " + prog.cur + "/" + prog.target;
-                else if (inv > 0) badge = "摆放 (" + inv + ")";
-                else if (maxed) badge = "已满";
+                let badge = I18N.coinCompact(b.price);
+                if (!prog.unlocked) badge = I18N.coinCompact(b.price) + " · " + prog.label + " " + prog.cur + "/" + prog.target;
+                else if (inv > 0) badge = T("shop_bldg_place", { n: inv });
+                else if (maxed) badge = T("shop_bldg_max");
                 return {
                   id: b.id,
-                  title: b.name.replace(/^(庭院|铜制|杉木|迷你|爬藤)/, ""),
+                  title: b.shortName || b.name,
                   sub: BLDG_SHORT_BUFF[b.id] || "",
                   cornerBadge: ownedTotal + "/" + b.max,
                   badge: badge,
@@ -1117,7 +1158,7 @@
               }),
             },
             {
-              heading: "ORB 装扮", cols: 3, style: "row",
+              heading: T("shop_hats"), cols: 3, style: "row",
               cards: (DATA.ORB_HATS || []).map(function (h) {
                 const owned = !!state.ownedHats[h.id];
                 const eq = state.equippedHat === h.id;
@@ -1125,7 +1166,7 @@
                   id: h.id,
                   title: h.name,
                   sub: "",
-                  badge: eq ? "佩戴中" : (owned ? "佩戴" : (h.price + "金")),
+                  badge: eq ? T("shop_hat_on") : (owned ? T("shop_hat_wear") : I18N.coinCompact(h.price)),
                   swatchHex: HAT_SWATCH[h.id] != null ? HAT_SWATCH[h.id] : 0xffffff,
                   active: eq,
                   action: "hatAction",
@@ -1142,24 +1183,25 @@
       const flFound = DATA.FLOWERS.filter(function (f) { return ((state.codexFlowers || {})[f.id] || 0) > 0; }).length;
       const rcFound = DATA.BOUQUET_RECIPES.filter(function (r) { return ((state.codexRecipes || {})[r.id] || 0) > 0; }).length;
       const tabs = [
-        { id: "flowers", label: "花卉", active: tab === "flowers" },
-        { id: "recipes", label: "配方", active: tab === "recipes" },
-        { id: "heat", label: "热力图", active: false },
+        { id: "flowers", label: T("codex_tab_flowers"), active: tab === "flowers" },
+        { id: "recipes", label: T("codex_tab_recipes"), active: tab === "recipes" },
+        { id: "heat", label: T("codex_tab_heat"), active: false },
       ];
+      const codexSub = T("codex_sub", { f: flFound, ft: DATA.FLOWERS.length, r: rcFound, rt: DATA.BOUQUET_RECIPES.length });
       if (tab === "flowers") {
         host.showSheet({
-          kind: "grid", title: "图鉴", sub: flFound + "/" + DATA.FLOWERS.length + " 花 · " + rcFound + "/" + DATA.BOUQUET_RECIPES.length + " 配方", tabs: tabs,
+          kind: "grid", title: T("codex_title"), sub: codexSub, tabs: tabs,
           sections: [{
             cols: 5,
             cards: DATA.FLOWERS.map(function (fl) {
               const cnt = (state.codexFlowers || {})[fl.id] || 0;
-              return { id: fl.id, title: DATA.shortFlowerName(fl), sub: cnt > 0 ? ("已采 " + cnt + " 枝") : "未发现", badge: fl.price + " 金", sprite: fl.sprite, dimmed: cnt === 0 };
+              return { id: fl.id, title: DATA.shortFlowerName(fl), sub: cnt > 0 ? T("codex_picked", { n: cnt }) : T("codex_locked"), badge: I18N.coin(fl.price), sprite: fl.sprite, dimmed: cnt === 0 };
             }),
           }],
         });
       } else {
         host.showSheet({
-          kind: "grid", title: "图鉴", sub: flFound + "/" + DATA.FLOWERS.length + " 花 · " + rcFound + "/" + DATA.BOUQUET_RECIPES.length + " 配方", tabs: tabs,
+          kind: "grid", title: T("codex_title"), sub: codexSub, tabs: tabs,
           sections: [{
             cols: 3,
             style: "row",
@@ -1175,28 +1217,29 @@
 
   // ── UI & Pointer Event Handlers ──
   function formatHoverTip(kind, id) {
-    if (kind === "orb") return aiSession.active ? "ORB · 正在帮花田浇水攒肥" : "ORB · 点击互动";
+    if (kind === "orb") return aiSession.active ? T("tip_orb_ai") : T("tip_orb_idle");
     if (kind === "landmark") {
-      if (id === "bouquet") return "花篮 · " + state.basket.length + " 枝（点开扎花束）";
-      if (id === "edit") return "风车 · 编排与换位";
-      if (id === "shop") return "花摊商店 · 买花土与建筑";
-      if (id === "codex") return "玻璃温室 · 图鉴与配方";
+      if (id === "bouquet") return T("tip_basket", { n: state.basket.length });
+      if (id === "edit") return T("tip_windmill");
+      if (id === "shop") return T("tip_shop");
+      if (id === "codex") return T("tip_codex");
     }
     if (kind === "key" && id) {
       const k = DATA.KEY_BY_ID[id];
       const lbl = k ? k.label : id;
       if (heatmapOn) {
         const cnt = (state.keyPresses || {})[id] || 0;
-        return lbl + (cnt > 0 ? (" · 累计敲击 " + cnt + " 次") : " · 尚未敲击");
+        return cnt > 0 ? T("tip_heat_hits", { k: lbl, n: cnt }) : T("tip_heat_zero", { k: lbl });
       }
       if (state.buildings[id]) return DATA.BLDG_BY_ID[state.buildings[id]].name;
-      if (id === "SPACE") return countTilledKeys() > 0 ? "空格键 · 洒水催花" : "空格键 · ORB 散步小径";
+      if (id === "SPACE") return countTilledKeys() > 0 ? T("tip_space_water") : T("tip_space_walk");
       const sid = state.soils[id] || "grass";
-      if (sid === "grass") return lbl + " · 青草地（敲 2 下翻土开垦）";
+      if (sid === "grass") return T("tip_grass", { k: lbl });
       const p = state.plots[id];
       const fl = p ? DATA.FLOWER_BY_ID[p.flowerId] : null;
       if (!fl) return lbl;
-      return p.stage >= 3 ? ((p.dew ? "晨露·" : "") + DATA.shortFlowerName(fl) + " · 敲一下入篮") : (DATA.shortFlowerName(fl) + " · 生长中");
+      const flDisp = p.dew ? T("fx_dew", { fl: DATA.shortFlowerName(fl) }) : DATA.shortFlowerName(fl);
+      return p.stage >= 3 ? T("tip_ready", { fl: flDisp }) : T("tip_growing", { fl: DATA.shortFlowerName(fl) });
     }
     return "";
   }
@@ -1227,7 +1270,8 @@
       } else if (ev.kind === "key" && ev.id) {
         if (heatmapOn) {
           const cnt = (state.keyPresses || {})[ev.id] || 0;
-          playSfx("ui"); host.showToast((DATA.KEY_BY_ID[ev.id] ? DATA.KEY_BY_ID[ev.id].label : ev.id) + (cnt > 0 ? (" · 累计敲击 " + cnt + " 次") : " · 尚未敲击"));
+          const lbl = DATA.KEY_BY_ID[ev.id] ? DATA.KEY_BY_ID[ev.id].label : ev.id;
+          playSfx("ui"); host.showToast(cnt > 0 ? T("tip_heat_hits", { k: lbl, n: cnt }) : T("tip_heat_zero", { k: lbl }));
         } else if (paintMode) {
           applyPaintAtKey(ev.id);
         } else {
@@ -1258,7 +1302,7 @@
     }
     state.wallpaperMode = next;
     host.setMode("wallpaper", next);
-    host.showToast(next ? "已设为全屏动态桌面壁纸" : "已退出桌面壁纸模式");
+    host.showToast(next ? T("toast_wall_on") : T("toast_wall_off"));
     syncSceneAndHud(); scheduleSave();
   }
 
@@ -1295,7 +1339,7 @@
       case "togglePin":
         state.alwaysOnTop = !state.alwaysOnTop;
         host.setMode("alwaysOnTop", state.alwaysOnTop);
-        playSfx("ui"); host.showToast(state.alwaysOnTop ? "窗口已置顶" : "已取消置顶");
+        playSfx("ui"); host.showToast(state.alwaysOnTop ? T("toast_pin_on") : T("toast_pin_off"));
         syncSceneAndHud(); scheduleSave();
         break;
       case "toggleHeat":
@@ -1305,11 +1349,11 @@
         playSfx("ui"); syncSceneAndHud();
         break;
       case "cycleSize": {
-        const presets = [{ w: 680, name: "小" }, { w: 860, name: "中" }, { w: 1060, name: "大" }];
+        const presets = [{ w: 680, name: T("size_s") }, { w: 860, name: T("size_m") }, { w: 1060, name: T("size_l") }];
         const target = presets[state.curWidth < 760 ? 1 : (state.curWidth < 960 ? 2 : 0)];
         state.curWidth = target.w;
         host.setSize(target.w, Math.round(target.w / ASPECT), true);
-        playSfx("ui"); host.showToast("窗口尺寸 · " + target.name); scheduleSave();
+        playSfx("ui"); host.showToast(T("toast_size", { s: target.name })); scheduleSave();
         break;
       }
       case "resized":
@@ -1355,14 +1399,14 @@
         host.setMode("wallpaper", false); host.setMode("heatmap", false);
         heatmapOn = false; paintMode = null; bouquetDraftUids = [];
         closeSheet(); syncAudio(); syncSceneAndHud(); scheduleSave();
-        host.showToast("已重新开荒");
+        host.showToast(T("toast_reset"));
         break;
       case "bqAdd": {
         if (bouquetDraftUids.length >= 5) return;
         const used = {}; bouquetDraftUids.forEach(function (u) { used[u] = true; });
         const cand = state.basket.find(function (x) { return x.flowerId === p.flowerId && !used[x.uid] && x.dew; })
           || state.basket.find(function (x) { return x.flowerId === p.flowerId && !used[x.uid]; });
-        if (!cand) { host.showToast("花篮暂无此花，继续敲字采花吧"); return; }
+        if (!cand) { host.showToast(T("toast_no_flower")); return; }
         bouquetDraftUids.push(cand.uid); playSfx("ui"); renderActiveSheet();
         break;
       }
@@ -1372,15 +1416,6 @@
         if (state.unlockedWraps[previewWrapId]) state.selectedWrap = previewWrapId;
         playSfx("ui"); renderActiveSheet(); scheduleSave();
         break;
-      case "bqAuto": {
-        const picked = autoPickBestBouquet();
-        if (!picked || picked.length < 3) { host.showToast("花篮至少需要 3 枝花才能自动配束"); break; }
-        bouquetDraftUids = picked;
-        looseArmed = false;
-        playSfx("ui");
-        renderActiveSheet();
-        break;
-      }
       case "bqClear": bouquetDraftUids = []; looseArmed = false; playSfx("ui"); renderActiveSheet(); break;
       case "bqLoose": {
         if (!state.basket.length) return;
@@ -1388,7 +1423,7 @@
         looseArmed = false;
         const sum = state.basket.reduce(function (a, it) { const fl = DATA.FLOWER_BY_ID[it.flowerId]; return a + (fl ? Math.round(fl.price * (it.dew ? 2.1 : 1.0)) : 0); }, 0);
         state.basket = []; bouquetDraftUids = []; state.coins += sum;
-        playSfx("bouquet"); host.showToast("散售全部鲜花 +" + sum + " 金");
+        playSfx("bouquet"); host.showToast(T("toast_sold_loose", { c: I18N.coin(sum) }));
         syncSceneAndHud(); renderActiveSheet(); scheduleSave();
         break;
       }
@@ -1397,12 +1432,12 @@
         const wrap = DATA.WRAP_BY_ID[previewWrapId] || DATA.WRAPS[0];
         if (!state.unlockedWraps[wrap.id]) {
           if (act === "bqKeep") return;
-          if ((state.coins || 0) < wrap.price) { host.showToast("还差 " + (wrap.price - (state.coins || 0)) + " 金"); return; }
+          if ((state.coins || 0) < wrap.price) { host.showToast(T("toast_need_coins", { c: I18N.coin(wrap.price - (state.coins || 0)) })); return; }
           state.coins -= wrap.price;
           state.unlockedWraps[wrap.id] = true;
           state.selectedWrap = wrap.id;
           playSfx("recipe");
-          host.showToast("已解锁 " + wrap.name);
+          host.showToast(T("toast_unlocked_wrap", { w: wrap.name }));
           syncSceneAndHud(); renderActiveSheet(); scheduleSave();
           return;
         }
@@ -1419,8 +1454,8 @@
         if (act === "bqSell") {
           state.coins += price;
           playSfx(evRes.isRecipe ? "recipe" : "bouquet");
-          host.triggerFX("bouquet", { label: evRes.name + " +" + price + "金" });
-          host.showToast("售出「" + evRes.name + "」+" + price + " 金");
+          host.triggerFX("bouquet", { label: evRes.name + " +" + I18N.coinCompact(price) });
+          host.showToast(T("toast_sold_bq", { name: evRes.name, c: I18N.coin(price) }));
         } else {
           state.gallery.unshift({
             id: "b" + Date.now().toString(36), name: evRes.name, wrapId: wrap.id,
@@ -1428,7 +1463,7 @@
             price: price, recipeId: evRes.recipeId || null, date: todayKey(),
           });
           if (state.gallery.length > 24) state.gallery.pop();
-          playSfx("bouquet"); host.showToast("已收藏「" + evRes.name + "」进展柜");
+          playSfx("bouquet"); host.showToast(T("toast_saved_bq", { name: evRes.name }));
         }
         syncSceneAndHud(); renderActiveSheet(); scheduleSave();
         break;
@@ -1440,7 +1475,7 @@
         const evG = DATA.evaluateBouquet(g.stems, g.wrapId);
         const val = Math.round((evG ? (evG.price || 0) : (g.price || 0)) * (1 + countTotalBuilding("arch") * 0.15));
         state.coins += val;
-        playSfx("bouquet"); host.showToast("售出「" + g.name + "」+" + val + " 金");
+        playSfx("bouquet"); host.showToast(T("toast_sold_bq", { name: g.name, c: I18N.coin(val) }));
         syncSceneAndHud(); renderActiveSheet(); scheduleSave();
         break;
       }
@@ -1450,15 +1485,15 @@
         const prog = DATA.getUnlockProgress(s.unlock, state);
         if (!prog.unlocked) {
           playSfx("ui");
-          host.showToast("还差 " + Math.max(1, prog.target - prog.cur) + " " + (prog.label === "花束" ? "束花" : "枝花") + "解锁「" + s.shortName + "」");
+          host.showToast(T("toast_unlock_need", { n: Math.max(1, prog.target - prog.cur), u: prog.kind === "bouquets" ? T("toast_unit_bouquets") : T("toast_unit_blooms"), name: s.shortName }));
           return;
         }
         const price = DATA.getSoilTilePrice(p.id, (state.tileBought || {})[p.id] || 0);
-        if ((state.coins || 0) < price) { host.showToast("还差 " + (price - (state.coins || 0)) + " 金"); return; }
+        if ((state.coins || 0) < price) { host.showToast(T("toast_need_coins", { c: I18N.coin(price - (state.coins || 0)) })); return; }
         state.coins -= price;
         state.tileInventory[p.id] = (state.tileInventory[p.id] || 0) + 1;
         state.tileBought[p.id] = (state.tileBought[p.id] || 0) + 1;
-        playSfx("plant"); host.showToast("购入 1 块" + s.shortName + "（库存 " + state.tileInventory[p.id] + "）");
+        playSfx("plant"); host.showToast(T("toast_bought_tile", { name: s.shortName, n: state.tileInventory[p.id] }));
         syncSceneAndHud(); renderActiveSheet(); scheduleSave();
         break;
       }
@@ -1468,7 +1503,7 @@
         const prog = DATA.getUnlockProgress(b.unlock, state);
         if (!prog.unlocked) {
           playSfx("ui");
-          host.showToast("还差 " + Math.max(1, prog.target - prog.cur) + " " + (prog.label === "花束" ? "束花" : "枝花") + "解锁「" + b.name + "」");
+          host.showToast(T("toast_unlock_need", { n: Math.max(1, prog.target - prog.cur), u: prog.kind === "bouquets" ? T("toast_unit_bouquets") : T("toast_unit_blooms"), name: b.name }));
           return;
         }
         const inv = (state.bldgInventory || {})[b.id] || 0;
@@ -1476,13 +1511,13 @@
         const ownedTotal = countTotalBuilding(b.id) + inv;
         if (ownedTotal >= b.max) {
           playSfx("ui");
-          host.showToast(b.name + "已达上限（" + b.max + "/" + b.max + "），可在风车编排中换位或收回");
+          host.showToast(T("toast_bldg_max", { name: b.name, m: b.max }));
           return;
         }
-        if ((state.coins || 0) < b.price) { host.showToast("还差 " + (b.price - (state.coins || 0)) + " 金"); return; }
+        if ((state.coins || 0) < b.price) { host.showToast(T("toast_need_coins", { c: I18N.coin(b.price - (state.coins || 0)) })); return; }
         state.coins -= b.price;
         state.bldgInventory[p.id] = inv + 1;
-        playSfx("plant"); host.showToast("已购入 " + b.name + "，点选键位摆放");
+        playSfx("plant"); host.showToast(T("toast_bought_bldg", { name: b.name }));
         syncSceneAndHud(); scheduleSave();
         enterPaintMode("building", b.id);
         break;
@@ -1491,7 +1526,7 @@
         const h = (DATA.ORB_HATS || []).find(function (x) { return x.id === p.id; });
         if (!h) return;
         if (!state.ownedHats[h.id]) {
-          if ((state.coins || 0) < h.price) { host.showToast("金币不足（需要 " + h.price + " 金）"); return; }
+          if ((state.coins || 0) < h.price) { host.showToast(T("toast_need_gold_exact", { c: I18N.coin(h.price) })); return; }
           state.coins -= h.price; state.ownedHats[h.id] = true;
           playSfx("recipe");
         } else { playSfx("ui"); }
@@ -1503,9 +1538,9 @@
         const wr = DATA.WRAP_BY_ID[p.id];
         if (!wr) return;
         if (state.unlockedWraps[wr.id]) { state.selectedWrap = wr.id; playSfx("ui"); renderActiveSheet(); scheduleSave(); return; }
-        if ((state.coins || 0) < wr.price) { host.showToast("金币不足（需要 " + wr.price + " 金）"); return; }
+        if ((state.coins || 0) < wr.price) { host.showToast(T("toast_need_gold_exact", { c: I18N.coin(wr.price) })); return; }
         state.coins -= wr.price; state.unlockedWraps[wr.id] = true; state.selectedWrap = wr.id;
-        playSfx("recipe"); host.showToast("已解锁包装「" + wr.name + "」");
+        playSfx("recipe"); host.showToast(T("toast_unlocked_wrap", { w: wr.name }));
         syncSceneAndHud(); renderActiveSheet(); scheduleSave();
         break;
       }

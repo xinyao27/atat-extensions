@@ -2,11 +2,13 @@
   "identifier": "typebloom",
   "name": {
     "en": "Typebloom",
-    "zh-hans": "Typebloom"
+    "zh-hans": "Typebloom",
+    "ja": "Typebloom"
   },
   "description": {
     "en": "A sunlit 3D miniature 60-key flower meadow floating on your desktop. Start from a quiet green lawn, till keys one by one as you type, buy colored flower soils and garden buildings, arrange hand-tied bouquets, and turn AtAt Agent sessions into fertilizer.",
-    "zh-hans": "漂浮在桌面的 3D 阳光微缩花田。从一片空白青草地起步，打字逐格翻土开垦、购入各色花土与庭院建筑、在花艺台亲手搭配花束，AtAt Agent 协作还能攒灵感花肥催熟花田。"
+    "zh-hans": "漂浮在桌面的 3D 阳光微缩花田。从一片空白青草地起步，打字逐格翻土开垦、购入各色花土与庭院建筑、在花艺台亲手搭配花束，AtAt Agent 协作还能攒灵感花肥催熟花田。",
+    "ja": "デスクトップに浮かぶ 3D 60キーのミニチュア花壇。タイプするたびに芝生を耕して花を育て、色とりどりの花土や建物を集め、手摘みの花束を束ねられます。AtAt Agent の作業が花壇の肥料になります。"
   },
   "version": "1.0.0",
   "apiVersion": 1,
@@ -21,7 +23,8 @@
     "nativeEntry": "widget/native/scene.js",
     "title": {
       "en": "Typebloom",
-      "zh-hans": "Typebloom"
+      "zh-hans": "Typebloom",
+      "ja": "Typebloom"
     },
     "defaultWidth": 860,
     "defaultHeight": 378,

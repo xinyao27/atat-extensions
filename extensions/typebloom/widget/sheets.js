@@ -441,7 +441,6 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           '<div id="bq-grid" class="flower-grid"></div>' +
           '<div class="bq-footer">' +
             '<div class="bq-footer-left">' +
-              '<button id="btn-bq-auto" class="atat-btn" title="自动从花篮挑出最高售价搭配">一键配束</button>' +
               '<button id="btn-bq-clear" class="atat-btn ghost">清空</button>' +
               '<button id="btn-bq-loose" class="atat-btn ghost">散售</button>' +
             '</div>' +
@@ -466,7 +465,6 @@ window.createBloomSheets = function createBloomSheets(ctx) {
       const gridEl = wb.querySelector("#bq-grid");
       const btnSell = wb.querySelector("#btn-bq-sell");
       const btnSave = wb.querySelector("#btn-bq-save");
-      const btnAuto = wb.querySelector("#btn-bq-auto");
       const btnClear = wb.querySelector("#btn-bq-clear");
       const btnLoose = wb.querySelector("#btn-bq-loose");
       wb.querySelector("#btn-bq-recipes").onclick = function () { if (!bqBusy) open("codex", "recipes"); };
@@ -623,7 +621,6 @@ window.createBloomSheets = function createBloomSheets(ctx) {
           btnLoose.classList.remove("armed-danger");
           btnLoose.textContent = "散售";
         }
-        btnAuto.disabled = st.basket.length < 3 || bqBusy;
         if (!wrapOwned) {
           btnSell.disabled = bqBusy;
           btnSell.textContent = "解锁" + wrap.shortName + " · " + wrap.price + "金";
@@ -732,16 +729,6 @@ window.createBloomSheets = function createBloomSheets(ctx) {
         disarmLoose();
         if (bqBusy || !bouquetDraftUids.length) return;
         bouquetDraftUids = [];
-        ctx.playSfx("ui");
-        refreshWorkbench();
-      };
-      btnAuto.onclick = function () {
-        disarmLoose();
-        if (bqBusy) return;
-        const picked = autoPickBestBouquet();
-        if (!picked) { ctx.showToast("至少需要 3 枝花"); return; }
-        bouquetDraftUids = picked;
-        lastAddedStemUid = picked[picked.length - 1];
         ctx.playSfx("ui");
         refreshWorkbench();
       };

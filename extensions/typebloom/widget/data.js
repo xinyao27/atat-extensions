@@ -327,18 +327,19 @@ window.ORB_COVE_DATA = (function () {
     const total = Math.round(baseSum * mult * wrap.bonus);
     let title = recipe ? recipe.name : null;
     if (!title) {
+      const I = window.TYPEBLOOM_I18N;
       const gs = Array.from(new Set(ids.map(function (id) { return FLOWER_BY_ID[id] ? FLOWER_BY_ID[id].colorGroup : ""; })));
       if (gs.length === 1) {
-        const solo = { pink: "暖粉单色花束", gold: "晴金单色花束", blue: "雾蓝单色花束", white: "素白单色花束", star: "晨露星花束" };
-        title = solo[gs[0]] || "田园手扎花束";
+        const soloKey = { pink: "solo_pink", gold: "solo_gold", blue: "solo_blue", white: "solo_white", star: "solo_star" }[gs[0]] || "default_bq";
+        title = I ? I.customBouquet(soloKey) : "Garden Bouquet";
       } else if (gs.includes("blue") && gs.includes("pink")) {
-        title = "蓝粉莫奈花束";
+        title = I ? I.customBouquet("mix_bp") : "Blue & Blush Mix";
       } else if (gs.includes("gold") && gs.includes("pink")) {
-        title = "暖阳甜桃花束";
+        title = I ? I.customBouquet("mix_gp") : "Warm Peach Mix";
       } else if (gs.includes("blue") && gs.includes("white")) {
-        title = "晴雾清雅花束";
+        title = I ? I.customBouquet("mix_bw") : "Sky & Ivory Mix";
       } else {
-        title = "随心拼色花束";
+        title = I ? I.customBouquet("mix_custom") : "Garden Mix Bouquet";
       }
     }
     return {
@@ -373,12 +374,17 @@ window.ORB_COVE_DATA = (function () {
 
   function getUnlockProgress(rule, st) {
     if (!rule) return { unlocked: true, cur: 0, target: 0, label: "" };
+    const I = window.TYPEBLOOM_I18N;
     const cur = rule.kind === "bouquets" ? ((st && st.totalBouquets) || 0) : ((st && st.totalHarvests) || 0);
+    const label = I
+      ? I.t(rule.kind === "bouquets" ? "unlock_bouquets" : "unlock_harvests")
+      : (rule.label || "");
     return {
       unlocked: cur >= rule.target,
       cur: Math.min(cur, rule.target),
       target: rule.target,
-      label: rule.label || "",
+      label: label,
+      kind: rule.kind,
     };
   }
 
@@ -406,6 +412,7 @@ window.ORB_COVE_DATA = (function () {
 
   function shortFlowerName(fl) {
     if (!fl) return "";
+    if (fl.shortName) return fl.shortName;
     return fl.name.replace(/^(珊瑚|绯霞|京都|小|杏金|晴空|无尽夏|微风|白露|晴露)/, "");
   }
 
@@ -414,6 +421,55 @@ window.ORB_COVE_DATA = (function () {
     { id: "fisher", name: "园艺草帽", price: 90,  desc: "阳光花田标配遮阳草帽" },
     { id: "crown",  name: "花神金冠", price: 320, desc: "花艺大师专属小金冠" },
   ];
+
+  // Apply 3-language localization from window.TYPEBLOOM_I18N (en / zh-Hans / ja)
+  (function applyLocaleOverlay() {
+    const I = window.TYPEBLOOM_I18N;
+    if (!I) return;
+    Object.keys(SOILS).forEach(function (sid) {
+      const s = SOILS[sid];
+      const loc = I.soil(sid);
+      if (!loc) return;
+      s.name = loc[0];
+      s.shortName = loc[1];
+      if (loc[2]) s.shortHint = loc[2];
+      s.desc = loc[3];
+    });
+    FLOWERS.forEach(function (fl) {
+      const loc = I.flower(fl.id);
+      if (!loc) return;
+      fl.name = loc[0];
+      fl.shortName = loc[1];
+      fl.note = loc[2];
+    });
+    WRAPS.forEach(function (wr) {
+      const loc = I.wrap(wr.id);
+      if (!loc) return;
+      wr.name = loc[0];
+      wr.shortName = loc[1];
+      wr.desc = loc[2];
+    });
+    BOUQUET_RECIPES.forEach(function (r) {
+      const loc = I.recipe(r.id);
+      if (!loc) return;
+      r.name = loc[0];
+      r.hint = loc[1];
+    });
+    BUILDINGS.forEach(function (b) {
+      const loc = I.building(b.id);
+      if (!loc) return;
+      b.name = loc[0];
+      b.shortName = loc[1];
+      b.shortBuff = loc[2];
+      b.desc = loc[3];
+    });
+    ORB_HATS.forEach(function (h) {
+      const loc = I.hat(h.id);
+      if (!loc) return;
+      h.name = loc[0];
+      h.desc = loc[1];
+    });
+  })();
 
   return {
     KEYBOARD_LAYOUT: KEYBOARD_LAYOUT,

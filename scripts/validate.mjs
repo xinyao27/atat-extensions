@@ -127,7 +127,7 @@ const LISTING_CATEGORIES = new Set([
   "utilities",
 ]);
 const LISTING_FIELDS = new Set(["category", "keywords", "releaseNotes"]);
-const LOCALES = new Set(["en", "zh-hans"]);
+const LOCALES = new Set(["en", "zh-hans", "ja"]);
 
 function fail(message) {
   throw new Error(message);
